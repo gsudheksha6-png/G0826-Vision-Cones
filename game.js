@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 3: Player detection warning ring improvement.
+// Commit 4: Guard Alert Animation.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -382,6 +382,8 @@ function guardAngle(guard) {
 }
 
 function pointInsideVisionCone(point, guard) {
+  if (!point) return false;
+
   const dx = point.x - guard.x;
   const dy = point.y - guard.y;
   const distance = Math.hypot(dx, dy);
@@ -574,6 +576,7 @@ function drawWalls() {
 
 function drawVision(guard) {
   const angle = guardAngle(guard);
+  const isAlerted = pointInsideVisionCone(player, guard);
 
   ctx.save();
 
@@ -590,36 +593,57 @@ function drawVision(guard) {
 
   ctx.closePath();
 
-  ctx.fillStyle = "rgba(245, 177, 83, .19)";
+  ctx.fillStyle = isAlerted
+    ? "rgba(255, 91, 101, .24)"
+    : "rgba(245, 177, 83, .19)";
+
   ctx.fill();
 
-  ctx.strokeStyle = "rgba(245, 190, 105, .32)";
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = isAlerted
+    ? "rgba(255, 120, 130, .55)"
+    : "rgba(245, 190, 105, .32)";
+
+  ctx.lineWidth = isAlerted ? 2 : 1.5;
   ctx.stroke();
 
   ctx.restore();
 }
 
 function drawGuard(guard) {
+  const isAlerted = pointInsideVisionCone(player, guard);
+  const alertPulse = 1 + Math.sin(elapsed * 10) * 0.12;
+
+  const guardColor = isAlerted
+    ? "#ff5b65"
+    : "#f0a45c";
+
   ctx.save();
 
-  ctx.shadowBlur = 14;
-  ctx.shadowColor = "#f2a95e";
-
-  ctx.fillStyle = "#f0a45c";
+  // Guard alert glow animation
+  ctx.shadowBlur = isAlerted ? 24 * alertPulse : 14;
+  ctx.shadowColor = guardColor;
+  ctx.fillStyle = guardColor;
 
   ctx.beginPath();
-  ctx.arc(guard.x, guard.y, 13, 0, Math.PI * 2);
+  ctx.arc(
+    guard.x,
+    guard.y,
+    isAlerted ? 13 * alertPulse : 13,
+    0,
+    Math.PI * 2
+  );
   ctx.fill();
 
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = "#fff0d5";
-  ctx.lineWidth = 2;
+
+  ctx.strokeStyle = isAlerted ? "#ffe1e1" : "#fff0d5";
+  ctx.lineWidth = isAlerted ? 3 : 2;
   ctx.stroke();
 
+  // Guard direction
   const angle = guardAngle(guard);
 
-  ctx.strokeStyle = "#49301f";
+  ctx.strokeStyle = isAlerted ? "#5c1720" : "#49301f";
   ctx.lineWidth = 3;
 
   ctx.beginPath();
@@ -631,6 +655,14 @@ function drawGuard(guard) {
   );
 
   ctx.stroke();
+
+  // Alert indicator
+  if (isAlerted) {
+    ctx.fillStyle = "#ff8b91";
+    ctx.font = "bold 11px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("!", guard.x, guard.y - 23);
+  }
 
   ctx.restore();
 }
@@ -674,7 +706,6 @@ function drawPlayer() {
   ctx.save();
 
   // Commit 3: Detection warning ring.
-  // The ring becomes more visible as detection increases.
   if (detection > 0.02) {
     const pulse = 1 + Math.sin(elapsed * 9) * 0.08;
     const ringRadius = (PLAYER.radius + 8 + detection * 7) * pulse;
@@ -757,6 +788,7 @@ function render() {
   drawFloor();
   drawExit();
 
+  // Draw vision cones before solid objects.
   guards.forEach(drawVision);
 
   drawWalls();
