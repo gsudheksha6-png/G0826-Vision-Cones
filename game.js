@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 6: Guard Vision Cone Pulse.
+// Commit 7: Animated Guard Vision Range Indicator.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -65,6 +65,7 @@ const LEVELS = {
     blockers: [],
     detectionRate: 1
   },
+
   2: {
     time: 95,
     mission: "Advanced: avoid the changing vision cones, move around the blockers and reach the exit before time runs out.",
@@ -245,6 +246,7 @@ document.addEventListener("visibilitychange", () => {
   lastTimestamp = 0;
 });
 
+// Mobile touch controls.
 touchButtons.forEach(button => {
   const key = (button.dataset.key || "").toLowerCase();
 
@@ -644,7 +646,63 @@ function drawWalls() {
   });
 }
 
-// Commit 6: Pulsing guard vision cone.
+// Commit 7: Animated guard vision range indicator.
+function drawRangeIndicator(guard, angle, pulse, isAlerted) {
+  const range = guard.range * (1 + pulse * 0.025);
+  const startAngle = angle - guard.width / 2;
+  const endAngle = angle + guard.width / 2;
+
+  const indicatorColor = isAlerted
+    ? "#ff7882"
+    : "#f5c36f";
+
+  ctx.save();
+
+  // Dashed outer range boundary.
+  ctx.beginPath();
+  ctx.arc(
+    guard.x,
+    guard.y,
+    range,
+    startAngle,
+    endAngle
+  );
+
+  ctx.strokeStyle = indicatorColor;
+  ctx.globalAlpha = isAlerted ? 0.85 : 0.55;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([7, 7]);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+
+  // Animated marker moving along the range boundary.
+  const markerProgress = (elapsed * 0.7 + guard.phase) % 1;
+  const markerAngle =
+    startAngle + (endAngle - startAngle) * markerProgress;
+
+  const markerX = guard.x + Math.cos(markerAngle) * range;
+  const markerY = guard.y + Math.sin(markerAngle) * range;
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = indicatorColor;
+  ctx.shadowBlur = 12;
+  ctx.shadowColor = indicatorColor;
+
+  ctx.beginPath();
+  ctx.arc(
+    markerX,
+    markerY,
+    4 + pulse * 2,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// Commit 6 + 7: Pulsing vision cone and animated range indicator.
 function drawVision(guard) {
   const angle = guardAngle(guard);
   const isAlerted = pointInsideVisionCone(player, guard);
@@ -691,6 +749,9 @@ function drawVision(guard) {
     : 1.3 + pulse * 0.5;
 
   ctx.stroke();
+
+  // Commit 7: Draw animated guard range boundary.
+  drawRangeIndicator(guard, angle, pulse, isAlerted);
 
   ctx.restore();
 }
