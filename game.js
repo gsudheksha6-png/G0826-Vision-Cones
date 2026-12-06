@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 17: Animated Guard Alert Badge Glow.
+// Commit 18: Animated Player Movement Aura.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -1122,7 +1122,6 @@ function drawGuardAlertBadge(guard) {
 
   ctx.save();
 
-  // Soft glowing badge background.
   ctx.globalAlpha = 0.35 + pulse * 0.3;
   ctx.fillStyle = "#ff5363";
   ctx.shadowBlur = 12 + pulse * 12;
@@ -1138,7 +1137,6 @@ function drawGuardAlertBadge(guard) {
   );
   ctx.fill();
 
-  // Badge body.
   ctx.globalAlpha = 0.85 + pulse * 0.15;
   ctx.fillStyle = "#641f2b";
   ctx.strokeStyle = "#ff8992";
@@ -1155,7 +1153,6 @@ function drawGuardAlertBadge(guard) {
   ctx.fill();
   ctx.stroke();
 
-  // Alert label.
   ctx.shadowBlur = 0;
   ctx.globalAlpha = 1;
   ctx.fillStyle = "#fff1f2";
@@ -1176,16 +1173,9 @@ function drawGuard(guard) {
 
   ctx.save();
 
-  // Commit 15: Energy aura.
   drawGuardAura(guard, isAlerted);
-
-  // Commit 16: Animated status sparks.
   drawGuardStatusSparks(guard);
-
-  // Commit 11: Detection pulse.
   drawGuardDetectionPulse(guard, isAlerted);
-
-  // Commit 12: Spotlight.
   drawGuardSpotlight(guard, isAlerted, angle);
 
   ctx.shadowBlur = isAlerted ? 24 * alertPulse : 14;
@@ -1208,7 +1198,6 @@ function drawGuard(guard) {
   ctx.lineWidth = isAlerted ? 3 : 2;
   ctx.stroke();
 
-  // Guard facing direction.
   ctx.strokeStyle = isAlerted ? "#5c1720" : "#49301f";
   ctx.lineWidth = 3;
 
@@ -1220,13 +1209,9 @@ function drawGuard(guard) {
   );
   ctx.stroke();
 
-  // Commit 14: Glowing eyes.
   drawGuardEyes(guard, isAlerted, angle);
-
-  // Commit 5: Patrol direction indicator.
   drawPatrolIndicator(guard, angle);
 
-  // Commit 17: Show animated alert badge when detecting player.
   if (isAlerted) {
     drawGuardAlertBadge(guard);
   }
@@ -1379,8 +1364,67 @@ function drawPlayerShield() {
   ctx.restore();
 }
 
+// Commit 18: Animated Player Movement Aura.
+function drawPlayerMovementAura() {
+  if (!player || !player.moving) return;
+
+  const pulse = (Math.sin(elapsed * 9) + 1) / 2;
+  const radius = PLAYER.radius + 9 + pulse * 5;
+  const rotation = elapsed * 2.5;
+
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  // Soft cyan movement glow.
+  const gradient = ctx.createRadialGradient(
+    0, 0, PLAYER.radius,
+    0, 0, radius + 13
+  );
+
+  gradient.addColorStop(0, "rgba(83, 224, 199, 0.22)");
+  gradient.addColorStop(0.65, "rgba(83, 224, 199, 0.10)");
+  gradient.addColorStop(1, "rgba(83, 224, 199, 0)");
+
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius + 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rotating energy ring.
+  ctx.rotate(rotation);
+  ctx.strokeStyle = `rgba(83, 224, 199, ${0.4 + pulse * 0.4})`;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 7]);
+
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+
+  // Three glowing orbit particles.
+  for (let i = 0; i < 3; i++) {
+    const angle = (Math.PI * 2 / 3) * i;
+    const particleX = Math.cos(angle) * radius;
+    const particleY = Math.sin(angle) * radius;
+
+    ctx.fillStyle = "#a5fff0";
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = "#53e0c7";
+
+    ctx.beginPath();
+    ctx.arc(particleX, particleY, 2 + pulse, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function drawPlayer() {
   if (!player) return;
+
+  // Commit 18: Draw movement aura.
+  drawPlayerMovementAura();
 
   drawPlayerShield();
 
