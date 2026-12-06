@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 18: Animated Player Movement Aura.
+// Commit 19: Animated Player Direction Trail.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -110,6 +110,10 @@ let footstepTimer = 0;
 let footstepPhase = 0;
 let footsteps = [];
 
+// Commit 19: Player direction trail state.
+let playerTrail = [];
+let playerTrailTimer = 0;
+
 function createPlayer(position) {
   return {
     x: position.x,
@@ -161,6 +165,10 @@ function startLevel(number) {
   footstepTimer = 0;
   footstepPhase = 0;
   footsteps = [];
+
+  // Commit 19: Reset player direction trail.
+  playerTrail = [];
+  playerTrailTimer = 0;
 
   clearInputs();
   state = "playing";
@@ -405,6 +413,39 @@ function updateFootsteps(dt) {
   }
 }
 
+// Commit 19: Update the animated player direction trail.
+function updatePlayerTrail(dt) {
+  if (!player) return;
+
+  playerTrail.forEach(point => {
+    point.life -= dt;
+  });
+
+  playerTrail = playerTrail.filter(point => point.life > 0);
+
+  if (player.moving) {
+    playerTrailTimer += dt;
+
+    if (playerTrailTimer >= 0.035) {
+      playerTrailTimer = 0;
+
+      playerTrail.push({
+        x: player.x - player.facingX * 9,
+        y: player.y - player.facingY * 9,
+        life: 0.38,
+        maxLife: 0.38,
+        size: 3 + Math.random() * 2
+      });
+    }
+  } else {
+    playerTrailTimer = 0;
+  }
+
+  if (playerTrail.length > 24) {
+    playerTrail.shift();
+  }
+}
+
 function movePlayer(dt) {
   const movement = getMovement();
 
@@ -595,6 +636,9 @@ function update(dt) {
   updateBlockers();
   movePlayer(dt);
   updateFootsteps(dt);
+
+  // Commit 19: Update player direction trail.
+  updatePlayerTrail(dt);
 
   // Commit 13: Update guard patrol trails.
   updateGuardTrails(dt);
@@ -1420,6 +1464,57 @@ function drawPlayerMovementAura() {
   ctx.restore();
 }
 
+// Commit 19: Draw the fading cyan player direction trail.
+function drawPlayerTrail() {
+  if (!playerTrail.length) return;
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  for (let i = 1; i < playerTrail.length; i++) {
+    const previous = playerTrail[i - 1];
+    const current = playerTrail[i];
+
+    const alpha = Math.min(
+      previous.life / previous.maxLife,
+      current.life / current.maxLife
+    );
+
+    ctx.globalAlpha = alpha * 0.65;
+    ctx.strokeStyle = "#53e0c7";
+    ctx.lineWidth = 2 + alpha * 2;
+    ctx.shadowBlur = 9;
+    ctx.shadowColor = "#53e0c7";
+
+    ctx.beginPath();
+    ctx.moveTo(previous.x, previous.y);
+    ctx.lineTo(current.x, current.y);
+    ctx.stroke();
+  }
+
+  playerTrail.forEach(point => {
+    const alpha = Math.max(0, point.life / point.maxLife);
+
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fillStyle = "#a5fff0";
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = "#53e0c7";
+
+    ctx.beginPath();
+    ctx.arc(
+      point.x,
+      point.y,
+      point.size * alpha,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
 function drawPlayer() {
   if (!player) return;
 
@@ -1495,6 +1590,9 @@ function render() {
 
   drawWalls();
   drawFootsteps();
+
+  // Commit 19: Draw player direction trail.
+  drawPlayerTrail();
 
   guards.forEach(drawGuard);
   drawPlayer();
