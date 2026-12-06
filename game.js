@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 8: Animated Player Footsteps.
+// Commit 9: Animated Exit Beacon.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -150,7 +150,6 @@ function startLevel(number) {
   exitReached = false;
   lastTimestamp = 0;
 
-  // Reset footsteps for each level.
   footstepTimer = 0;
   footstepPhase = 0;
   footsteps = [];
@@ -892,12 +891,10 @@ function drawFootsteps() {
     ctx.globalAlpha = alpha * 0.48;
     ctx.fillStyle = "#9de8dc";
 
-    // Small footprint shape.
     ctx.beginPath();
     ctx.ellipse(0, 0, 3, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Small toe mark.
     ctx.beginPath();
     ctx.arc(2, -4, 1.5, 0, Math.PI * 2);
     ctx.fill();
@@ -908,35 +905,94 @@ function drawFootsteps() {
   ctx.restore();
 }
 
+// Commit 9: Draw an animated beacon around the exit.
 function drawExit() {
   const exit = levelConfig.exit;
-  const pulse = 1 + Math.sin(elapsed * 3) * 0.08;
+
+  const pulse = (Math.sin(elapsed * 3) + 1) / 2;
+  const scale = 1 + pulse * 0.08;
+
+  const rotation = elapsed * 1.4;
+  const beaconRadius = exit.radius + 12;
 
   ctx.save();
 
   ctx.translate(exit.x, exit.y);
-  ctx.scale(pulse, pulse);
 
-  ctx.shadowBlur = 22;
+  // Soft expanding outer beacon ring.
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    beaconRadius + pulse * 9,
+    0,
+    Math.PI * 2
+  );
+
+  ctx.strokeStyle = "#8bf0a8";
+  ctx.globalAlpha = 0.18 + pulse * 0.25;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Main glowing exit circle.
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 22 + pulse * 10;
   ctx.shadowColor = "#8bf0a8";
-
   ctx.fillStyle = "rgba(139, 240, 168, .18)";
 
   ctx.beginPath();
   ctx.arc(0, 0, exit.radius + 8, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.shadowBlur = 0;
+
   ctx.strokeStyle = "#9cf0a9";
   ctx.lineWidth = 3;
 
   ctx.beginPath();
-  ctx.arc(0, 0, exit.radius, 0, Math.PI * 2);
+  ctx.arc(0, 0, exit.radius * scale, 0, Math.PI * 2);
   ctx.stroke();
 
+  // Rotating dashed beacon ring.
+  ctx.save();
+  ctx.rotate(rotation);
+
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    beaconRadius,
+    0,
+    Math.PI * 2
+  );
+
+  ctx.strokeStyle = "rgba(156, 240, 169, 0.8)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 8]);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+
+  // Moving beacon light.
+  const lightX = Math.cos(rotation) * beaconRadius;
+  const lightY = Math.sin(rotation) * beaconRadius;
+
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = "#baffc5";
+  ctx.fillStyle = "#caffd2";
+
+  ctx.beginPath();
+  ctx.arc(lightX, lightY, 4 + pulse * 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // Exit label.
   ctx.fillStyle = "#9cf0a9";
   ctx.font = "bold 11px Arial";
   ctx.textAlign = "center";
-  ctx.fillText("EXIT", 0, 4);
+  ctx.textBaseline = "middle";
+  ctx.fillText("EXIT", 0, 0);
 
   ctx.restore();
 }
@@ -1025,7 +1081,6 @@ function render() {
 
   drawWalls();
 
-  // Draw footsteps below the player character.
   drawFootsteps();
 
   guards.forEach(drawGuard);
