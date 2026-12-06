@@ -1,7 +1,9 @@
+
 "use strict";
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
+// Commit 2: Player direction indicator improvement.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -103,13 +105,25 @@ let lastTimestamp = 0;
 let exitReached = false;
 
 function createPlayer(position) {
-  return { x: position.x, y: position.y, radius: PLAYER.radius };
+  return {
+    x: position.x,
+    y: position.y,
+    radius: PLAYER.radius,
+    facingX: 1,
+    facingY: 0
+  };
 }
 
 function clearInputs() {
-  Object.keys(keys).forEach(key => { keys[key] = false; });
+  Object.keys(keys).forEach(key => {
+    keys[key] = false;
+  });
+
   activePointers.clear();
-  touchButtons.forEach(button => button.classList.remove("pressed"));
+
+  touchButtons.forEach(button => {
+    button.classList.remove("pressed");
+  });
 }
 
 function startLevel(number) {
@@ -117,15 +131,18 @@ function startLevel(number) {
 
   levelNumber = number;
   levelConfig = LEVELS[number];
+
   player = createPlayer(levelConfig.spawn);
   walls = levelConfig.walls.map(item => ({ ...item }));
   blockers = levelConfig.blockers.map(item => ({ ...item, x: item.x, y: item.y }));
   guards = levelConfig.guards.map(item => ({ ...item }));
+
   elapsed = 0;
   remainingTime = levelConfig.time;
   detection = 0;
   exitReached = false;
   lastTimestamp = 0;
+
   clearInputs();
   state = "playing";
 
@@ -135,6 +152,7 @@ function startLevel(number) {
   ui.levelText.textContent = `${number} / 2`;
   ui.progressFill.style.width = "0%";
   ui.progressText.textContent = "Reach the exit";
+
   updateHud();
 }
 
@@ -173,11 +191,14 @@ function finishLevel() {
 
 function loseGame(message) {
   if (state !== "playing") return;
+
   state = "lost";
   clearInputs();
+
   ui.overlayTitle.textContent = "SPOTTED!";
   ui.overlayMessage.textContent = message;
   ui.mainButton.textContent = "Try again";
+
   ui.overlay.classList.remove("hidden");
   updateHud();
 }
@@ -194,24 +215,31 @@ const controlledKeys = new Set([
 
 window.addEventListener("keydown", event => {
   const key = getKey(event);
+
   if (!controlledKeys.has(key)) return;
+
   event.preventDefault();
   keys[key] = true;
 
   if (key === "r" && !event.repeat) {
-    if (state === "playing") startLevel(levelNumber);
-    else restartGame();
+    if (state === "playing") {
+      startLevel(levelNumber);
+    } else {
+      restartGame();
+    }
   }
 });
 
 window.addEventListener("keyup", event => {
   const key = getKey(event);
+
   if (controlledKeys.has(key)) {
     keys[key] = false;
   }
 });
 
 window.addEventListener("blur", clearInputs);
+
 document.addEventListener("visibilitychange", () => {
   clearInputs();
   lastTimestamp = 0;
@@ -219,45 +247,65 @@ document.addEventListener("visibilitychange", () => {
 
 touchButtons.forEach(button => {
   const key = (button.dataset.key || "").toLowerCase();
+
   if (!key) return;
 
   button.addEventListener("pointerdown", event => {
     event.preventDefault();
+
     if (state !== "playing") return;
+
     activePointers.set(event.pointerId, { key, button });
     keys[key] = true;
+
     button.classList.add("pressed");
-    try { button.setPointerCapture(event.pointerId); } catch (_) {}
+
+    try {
+      button.setPointerCapture(event.pointerId);
+    } catch (_) {}
   });
 
   const release = event => {
     if (!activePointers.has(event.pointerId)) return;
+
     const entry = activePointers.get(event.pointerId);
     activePointers.delete(event.pointerId);
-    const stillHeld = Array.from(activePointers.values()).some(item => item.key === entry.key);
+
+    const stillHeld = Array.from(activePointers.values())
+      .some(item => item.key === entry.key);
+
     keys[entry.key] = stillHeld;
-    if (!stillHeld) entry.button.classList.remove("pressed");
+
+    if (!stillHeld) {
+      entry.button.classList.remove("pressed");
+    }
   };
 
   button.addEventListener("pointerup", release);
   button.addEventListener("pointercancel", release);
   button.addEventListener("lostpointercapture", release);
-  button.addEventListener("contextmenu", event => event.preventDefault());
+
+  button.addEventListener("contextmenu", event => {
+    event.preventDefault();
+  });
 });
 
 function getMovement() {
   let x = 0;
   let y = 0;
+
   if (keys.w || keys.arrowup) y -= 1;
   if (keys.s || keys.arrowdown) y += 1;
   if (keys.a || keys.arrowleft) x -= 1;
   if (keys.d || keys.arrowright) x += 1;
 
   const magnitude = Math.hypot(x, y);
+
   if (magnitude > 0) {
     x /= magnitude;
     y /= magnitude;
   }
+
   return { x, y };
 }
 
@@ -268,36 +316,58 @@ function rectangles() {
 function circleRectCollision(x, y, radius, rect) {
   const closestX = Math.max(rect.x, Math.min(x, rect.x + rect.w));
   const closestY = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+
   const dx = x - closestX;
   const dy = y - closestY;
+
   return dx * dx + dy * dy < radius * radius;
 }
 
 function canOccupy(x, y) {
   if (
-    x - PLAYER.radius < 0 || x + PLAYER.radius > WIDTH ||
-    y - PLAYER.radius < 0 || y + PLAYER.radius > HEIGHT
-  ) return false;
+    x - PLAYER.radius < 0 ||
+    x + PLAYER.radius > WIDTH ||
+    y - PLAYER.radius < 0 ||
+    y + PLAYER.radius > HEIGHT
+  ) {
+    return false;
+  }
 
-  return !rectangles().some(rect => circleRectCollision(x, y, PLAYER.radius, rect));
+  return !rectangles().some(rect =>
+    circleRectCollision(x, y, PLAYER.radius, rect)
+  );
 }
 
 function movePlayer(dt) {
   const movement = getMovement();
+
   if (!movement.x && !movement.y) return;
 
+  // Remember the latest movement direction.
+  player.facingX = movement.x;
+  player.facingY = movement.y;
+
   const distance = PLAYER.speed * dt;
+
   const nextX = player.x + movement.x * distance;
   const nextY = player.y + movement.y * distance;
 
-  if (canOccupy(nextX, player.y)) player.x = nextX;
-  if (canOccupy(player.x, nextY)) player.y = nextY;
+  if (canOccupy(nextX, player.y)) {
+    player.x = nextX;
+  }
+
+  if (canOccupy(player.x, nextY)) {
+    player.y = nextY;
+  }
 }
 
 function updateBlockers() {
   blockers.forEach((blocker, index) => {
     const config = levelConfig.blockers[index];
-    const offset = Math.sin(elapsed * config.speed + config.phase) * config.amplitude;
+
+    const offset = Math.sin(
+      elapsed * config.speed + config.phase
+    ) * config.amplitude;
 
     if (config.axis === "x") {
       blocker.x = config.center + offset;
@@ -308,7 +378,8 @@ function updateBlockers() {
 }
 
 function guardAngle(guard) {
-  return guard.angle + Math.sin(elapsed * guard.speed + guard.phase) * guard.sweep;
+  return guard.angle +
+    Math.sin(elapsed * guard.speed + guard.phase) * guard.sweep;
 }
 
 function pointInsideVisionCone(point, guard) {
@@ -316,42 +387,61 @@ function pointInsideVisionCone(point, guard) {
   const dy = point.y - guard.y;
   const distance = Math.hypot(dx, dy);
 
-  if (distance > guard.range || distance < 1) return false;
+  if (distance > guard.range || distance < 1) {
+    return false;
+  }
 
   const angleToPlayer = Math.atan2(dy, dx);
+
   const difference = Math.atan2(
     Math.sin(angleToPlayer - guardAngle(guard)),
     Math.cos(angleToPlayer - guardAngle(guard))
   );
 
-  if (Math.abs(difference) > guard.width / 2) return false;
+  if (Math.abs(difference) > guard.width / 2) {
+    return false;
+  }
 
-  // Solid walls and moving blockers can hide the player from a guard.
+  // Solid walls and moving blockers hide the player.
   const steps = Math.max(2, Math.ceil(distance / 12));
+
   for (let step = 1; step < steps; step++) {
     const t = step / steps;
+
     const sampleX = guard.x + dx * t;
     const sampleY = guard.y + dy * t;
+
     if (rectangles().some(rect => (
-      sampleX >= rect.x && sampleX <= rect.x + rect.w &&
-      sampleY >= rect.y && sampleY <= rect.y + rect.h
-    ))) return false;
+      sampleX >= rect.x &&
+      sampleX <= rect.x + rect.w &&
+      sampleY >= rect.y &&
+      sampleY <= rect.y + rect.h
+    ))) {
+      return false;
+    }
   }
 
   return true;
 }
 
 function updateDetection(dt) {
-  const spotted = guards.some(guard => pointInsideVisionCone(player, guard));
+  const spotted = guards.some(guard =>
+    pointInsideVisionCone(player, guard)
+  );
 
   if (spotted) {
-    detection = Math.min(1, detection + dt * levelConfig.detectionRate / GAME.detectionGrace);
+    detection = Math.min(
+      1,
+      detection + dt * levelConfig.detectionRate / GAME.detectionGrace
+    );
   } else {
     detection = Math.max(0, detection - dt * 1.7);
   }
 
   if (detection >= 1) {
-    loseGame("A guard spotted you. Watch the moving vision cones and use cover to stay hidden.");
+    loseGame(
+      "A guard spotted you. Watch the moving vision cones and use cover to stay hidden."
+    );
   }
 }
 
@@ -359,6 +449,7 @@ function update(dt) {
   if (state !== "playing" || document.hidden) return;
 
   elapsed += dt;
+
   if (remainingTime !== null) {
     remainingTime = Math.max(0, remainingTime - dt);
   }
@@ -369,6 +460,7 @@ function update(dt) {
 
   const dx = player.x - levelConfig.exit.x;
   const dy = player.y - levelConfig.exit.y;
+
   if (Math.hypot(dx, dy) < levelConfig.exit.radius + PLAYER.radius) {
     finishLevel();
   } else if (remainingTime !== null && remainingTime <= 0) {
@@ -380,19 +472,37 @@ function update(dt) {
 
 function updateHud() {
   ui.levelText.textContent = `${levelNumber} / 2`;
-  ui.timeText.textContent = remainingTime === null ? "∞" : `${Math.ceil(remainingTime)}s`;
+
+  ui.timeText.textContent = remainingTime === null
+    ? "∞"
+    : `${Math.ceil(remainingTime)}s`;
+
   ui.scoreText.textContent = String(score);
 
   const spotted = detection > 0.02;
-  ui.detectionText.textContent = detection >= 0.7 ? "Danger" : spotted ? "Nearby" : "Clear";
-  ui.detectionText.style.color = detection >= 0.7 ? "#ff6b75" : spotted ? "#f3c66b" : "#53e0c7";
+
+  ui.detectionText.textContent = detection >= 0.7
+    ? "Danger"
+    : spotted
+      ? "Nearby"
+      : "Clear";
+
+  ui.detectionText.style.color = detection >= 0.7
+    ? "#ff6b75"
+    : spotted
+      ? "#f3c66b"
+      : "#53e0c7";
+
   ui.statusDot.classList.toggle("alert", detection >= 0.7);
 
   const percent = Math.round(detection * 100);
+
   ui.progressFill.style.width = `${percent}%`;
+
   ui.progressFill.style.background = detection >= 0.7
     ? "linear-gradient(90deg, #e85b69, #ff9b79)"
     : "linear-gradient(90deg, #39bfae, #8af0c7)";
+
   ui.progressText.textContent = detection > 0
     ? `Detection risk: ${percent}%`
     : "Reach the exit";
@@ -404,12 +514,14 @@ function drawFloor() {
 
   ctx.strokeStyle = "rgba(115, 157, 178, 0.09)";
   ctx.lineWidth = 1;
+
   for (let x = 20; x < WIDTH; x += 40) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, HEIGHT);
     ctx.stroke();
   }
+
   for (let y = 20; y < HEIGHT; y += 40) {
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -427,8 +539,15 @@ function drawWalls() {
   walls.forEach(wall => {
     ctx.fillStyle = "#536a7c";
     ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+
     ctx.fillStyle = "rgba(255,255,255,.09)";
-    ctx.fillRect(wall.x + 4, wall.y + 4, wall.w - 8, wall.h - 8);
+    ctx.fillRect(
+      wall.x + 4,
+      wall.y + 4,
+      wall.w - 8,
+      wall.h - 8
+    );
+
     ctx.strokeStyle = "#7890a1";
     ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
   });
@@ -436,18 +555,33 @@ function drawWalls() {
   blockers.forEach(blocker => {
     ctx.fillStyle = "#8b9eaa";
     ctx.fillRect(blocker.x, blocker.y, blocker.w, blocker.h);
+
     ctx.fillStyle = "rgba(255,255,255,.18)";
-    ctx.fillRect(blocker.x + 3, blocker.y + 3, blocker.w - 6, blocker.h - 6);
+    ctx.fillRect(
+      blocker.x + 3,
+      blocker.y + 3,
+      blocker.w - 6,
+      blocker.h - 6
+    );
+
     ctx.strokeStyle = "#c0d0d8";
-    ctx.strokeRect(blocker.x, blocker.y, blocker.w, blocker.h);
+    ctx.strokeRect(
+      blocker.x,
+      blocker.y,
+      blocker.w,
+      blocker.h
+    );
   });
 }
 
 function drawVision(guard) {
   const angle = guardAngle(guard);
+
   ctx.save();
+
   ctx.beginPath();
   ctx.moveTo(guard.x, guard.y);
+
   ctx.arc(
     guard.x,
     guard.y,
@@ -455,79 +589,142 @@ function drawVision(guard) {
     angle - guard.width / 2,
     angle + guard.width / 2
   );
+
   ctx.closePath();
+
   ctx.fillStyle = "rgba(245, 177, 83, .19)";
   ctx.fill();
+
   ctx.strokeStyle = "rgba(245, 190, 105, .32)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
+
   ctx.restore();
 }
 
 function drawGuard(guard) {
   ctx.save();
+
   ctx.shadowBlur = 14;
   ctx.shadowColor = "#f2a95e";
+
   ctx.fillStyle = "#f0a45c";
+
   ctx.beginPath();
   ctx.arc(guard.x, guard.y, 13, 0, Math.PI * 2);
   ctx.fill();
+
   ctx.shadowBlur = 0;
   ctx.strokeStyle = "#fff0d5";
   ctx.lineWidth = 2;
   ctx.stroke();
 
   const angle = guardAngle(guard);
+
   ctx.strokeStyle = "#49301f";
   ctx.lineWidth = 3;
+
   ctx.beginPath();
   ctx.moveTo(guard.x, guard.y);
-  ctx.lineTo(guard.x + Math.cos(angle) * 17, guard.y + Math.sin(angle) * 17);
+
+  ctx.lineTo(
+    guard.x + Math.cos(angle) * 17,
+    guard.y + Math.sin(angle) * 17
+  );
+
   ctx.stroke();
+
   ctx.restore();
 }
 
 function drawExit() {
   const exit = levelConfig.exit;
   const pulse = 1 + Math.sin(elapsed * 3) * 0.08;
+
   ctx.save();
+
   ctx.translate(exit.x, exit.y);
   ctx.scale(pulse, pulse);
+
   ctx.shadowBlur = 22;
   ctx.shadowColor = "#8bf0a8";
+
   ctx.fillStyle = "rgba(139, 240, 168, .18)";
+
   ctx.beginPath();
   ctx.arc(0, 0, exit.radius + 8, 0, Math.PI * 2);
   ctx.fill();
+
   ctx.strokeStyle = "#9cf0a9";
   ctx.lineWidth = 3;
+
   ctx.beginPath();
   ctx.arc(0, 0, exit.radius, 0, Math.PI * 2);
   ctx.stroke();
+
   ctx.fillStyle = "#9cf0a9";
   ctx.font = "bold 11px Arial";
   ctx.textAlign = "center";
   ctx.fillText("EXIT", 0, 4);
+
   ctx.restore();
 }
 
 function drawPlayer() {
   if (!player) return;
+
   ctx.save();
+
+  // Player body
   ctx.shadowBlur = 18;
   ctx.shadowColor = PLAYER.color;
   ctx.fillStyle = PLAYER.color;
+
   ctx.beginPath();
-  ctx.arc(player.x, player.y, PLAYER.radius, 0, Math.PI * 2);
+  ctx.arc(
+    player.x,
+    player.y,
+    PLAYER.radius,
+    0,
+    Math.PI * 2
+  );
   ctx.fill();
+
   ctx.shadowBlur = 0;
+
   ctx.strokeStyle = "#e2fff8";
   ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Direction indicator
+  const eyeX = player.x + player.facingX * 5;
+  const eyeY = player.y + player.facingY * 5;
+
   ctx.fillStyle = "#12343a";
+
   ctx.beginPath();
-  ctx.arc(player.x + 4, player.y - 3, 2.5, 0, Math.PI * 2);
+  ctx.arc(eyeX, eyeY, 3, 0, Math.PI * 2);
   ctx.fill();
+
+  // Forward direction marker
+  ctx.strokeStyle = "rgba(226, 255, 248, 0.85)";
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    player.x + player.facingX * 8,
+    player.y + player.facingY * 8
+  );
+
+  ctx.lineTo(
+    player.x + player.facingX * 15,
+    player.y + player.facingY * 15
+  );
+
+  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -535,16 +732,23 @@ function render() {
   drawFloor();
   drawExit();
 
-  // Draw every vision cone before solid objects so cover remains visible.
+  // Draw vision cones before solid objects.
   guards.forEach(drawVision);
+
   drawWalls();
+
   guards.forEach(drawGuard);
   drawPlayer();
 
   ctx.fillStyle = "rgba(225, 239, 246, .58)";
   ctx.font = "bold 12px Arial";
   ctx.textAlign = "left";
-  ctx.fillText(`G0826 · LEVEL ${levelNumber}`, 22, 30);
+
+  ctx.fillText(
+    `G0826 · LEVEL ${levelNumber}`,
+    22,
+    30
+  );
 }
 
 function gameLoop(timestamp) {
@@ -554,12 +758,20 @@ function gameLoop(timestamp) {
     return;
   }
 
-  const rawDelta = lastTimestamp ? (timestamp - lastTimestamp) / 1000 : 0;
-  const dt = Math.min(Math.max(rawDelta, 0), GAME.maxDelta);
+  const rawDelta = lastTimestamp
+    ? (timestamp - lastTimestamp) / 1000
+    : 0;
+
+  const dt = Math.min(
+    Math.max(rawDelta, 0),
+    GAME.maxDelta
+  );
+
   lastTimestamp = timestamp;
 
   update(dt);
   render();
+
   requestAnimationFrame(gameLoop);
 }
 
@@ -574,18 +786,32 @@ ui.mainButton.addEventListener("click", () => {
 });
 
 ui.restartButton.addEventListener("click", () => {
-  if (state === "playing") startLevel(levelNumber);
-  else restartGame();
+  if (state === "playing") {
+    startLevel(levelNumber);
+  } else {
+    restartGame();
+  }
 });
 
 ui.mobileRestartButton.addEventListener("click", () => {
-  if (state === "playing") startLevel(levelNumber);
-  else restartGame();
+  if (state === "playing") {
+    startLevel(levelNumber);
+  } else {
+    restartGame();
+  }
 });
 
+// Initial screen
 drawFloor();
+
 ctx.fillStyle = "#53e0c7";
 ctx.font = "bold 25px Arial";
 ctx.textAlign = "center";
-ctx.fillText("G0826: VISION CONES", WIDTH / 2, HEIGHT / 2);
+
+ctx.fillText(
+  "G0826: VISION CONES",
+  WIDTH / 2,
+  HEIGHT / 2
+);
+
 requestAnimationFrame(gameLoop);
