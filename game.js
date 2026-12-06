@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 10: Animated Player Shield.
+// Commit 11: Animated Guard Detection Pulse.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -820,6 +820,48 @@ function drawVision(guard) {
   ctx.restore();
 }
 
+// Commit 11: Animated detection pulse rings around guards.
+function drawGuardDetectionPulse(guard, isAlerted) {
+  const pulseSpeed = 1.4;
+  const ringCount = 2;
+  const baseRadius = 19;
+
+  const pulseColor = isAlerted
+    ? "#ff6b75"
+    : "#f5c36f";
+
+  ctx.save();
+
+  ctx.strokeStyle = pulseColor;
+  ctx.lineWidth = isAlerted ? 2 : 1.5;
+  ctx.shadowBlur = isAlerted ? 12 : 7;
+  ctx.shadowColor = pulseColor;
+
+  for (let i = 0; i < ringCount; i++) {
+    const progress = (
+      elapsed * pulseSpeed + i * 0.5 + guard.phase * 0.1
+    ) % 1;
+
+    const radius = baseRadius + progress * 17;
+    const alpha = (1 - progress) * (isAlerted ? 0.65 : 0.38);
+
+    ctx.globalAlpha = alpha;
+
+    ctx.beginPath();
+    ctx.arc(
+      guard.x,
+      guard.y,
+      radius,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 function drawGuard(guard) {
   const isAlerted = pointInsideVisionCone(player, guard);
   const alertPulse = 1 + Math.sin(elapsed * 10) * 0.12;
@@ -829,6 +871,9 @@ function drawGuard(guard) {
     : "#f0a45c";
 
   ctx.save();
+
+  // Commit 11: Draw animated detection pulse behind the guard.
+  drawGuardDetectionPulse(guard, isAlerted);
 
   ctx.shadowBlur = isAlerted ? 24 * alertPulse : 14;
   ctx.shadowColor = guardColor;
@@ -1001,7 +1046,6 @@ function drawExit() {
 function drawPlayerShield() {
   if (!player) return;
 
-  // Shield fades as detection increases.
   const fade = Math.max(0, 1 - detection / 0.18);
 
   if (fade <= 0) return;
@@ -1020,7 +1064,6 @@ function drawPlayerShield() {
   ctx.lineWidth = 2;
   ctx.lineCap = "round";
 
-  // Three rotating shield segments.
   for (let i = 0; i < 3; i++) {
     const startAngle = (Math.PI * 2 / 3) * i;
 
@@ -1035,7 +1078,6 @@ function drawPlayerShield() {
     ctx.stroke();
   }
 
-  // Small glowing shield markers.
   ctx.fillStyle = "#a5fff0";
   ctx.shadowBlur = 10;
   ctx.shadowColor = "#53e0c7";
@@ -1056,7 +1098,6 @@ function drawPlayerShield() {
 function drawPlayer() {
   if (!player) return;
 
-  // Commit 10: Draw shield before the player.
   drawPlayerShield();
 
   ctx.save();
