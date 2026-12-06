@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 2: Player direction indicator improvement.
+// Commit 3: Player detection warning ring improvement.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -343,7 +343,6 @@ function movePlayer(dt) {
 
   if (!movement.x && !movement.y) return;
 
-  // Remember the latest movement direction.
   player.facingX = movement.x;
   player.facingY = movement.y;
 
@@ -402,7 +401,6 @@ function pointInsideVisionCone(point, guard) {
     return false;
   }
 
-  // Solid walls and moving blockers hide the player.
   const steps = Math.max(2, Math.ceil(distance / 12));
 
   for (let step = 1; step < steps; step++) {
@@ -675,6 +673,33 @@ function drawPlayer() {
 
   ctx.save();
 
+  // Commit 3: Detection warning ring.
+  // The ring becomes more visible as detection increases.
+  if (detection > 0.02) {
+    const pulse = 1 + Math.sin(elapsed * 9) * 0.08;
+    const ringRadius = (PLAYER.radius + 8 + detection * 7) * pulse;
+
+    const warningColor = detection >= 0.7
+      ? "#ff6b75"
+      : "#f3c66b";
+
+    ctx.beginPath();
+    ctx.arc(
+      player.x,
+      player.y,
+      ringRadius,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.strokeStyle = warningColor;
+    ctx.globalAlpha = 0.45 + detection * 0.5;
+    ctx.lineWidth = 2 + detection * 2;
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+  }
+
   // Player body
   ctx.shadowBlur = 18;
   ctx.shadowColor = PLAYER.color;
@@ -732,7 +757,6 @@ function render() {
   drawFloor();
   drawExit();
 
-  // Draw vision cones before solid objects.
   guards.forEach(drawVision);
 
   drawWalls();
