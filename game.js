@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 11: Animated Guard Detection Pulse.
+// Commit 12: Animated Guard Spotlight Core.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -862,9 +862,73 @@ function drawGuardDetectionPulse(guard, isAlerted) {
   ctx.restore();
 }
 
+// Commit 12: Animated spotlight glow in front of each guard.
+function drawGuardSpotlight(guard, isAlerted, angle) {
+  const pulse = (Math.sin(elapsed * 5 + guard.phase) + 1) / 2;
+
+  const spotlightDistance = 19;
+  const spotlightRadius = 34 + pulse * 5;
+
+  const lightX = guard.x + Math.cos(angle) * spotlightDistance;
+  const lightY = guard.y + Math.sin(angle) * spotlightDistance;
+
+  const lightColor = isAlerted
+    ? "255, 91, 101"
+    : "245, 190, 105";
+
+  const gradient = ctx.createRadialGradient(
+    lightX,
+    lightY,
+    2,
+    lightX,
+    lightY,
+    spotlightRadius
+  );
+
+  gradient.addColorStop(
+    0,
+    `rgba(${lightColor}, ${isAlerted ? 0.34 : 0.22})`
+  );
+
+  gradient.addColorStop(
+    0.45,
+    `rgba(${lightColor}, ${isAlerted ? 0.14 : 0.09})`
+  );
+
+  gradient.addColorStop(1, `rgba(${lightColor}, 0)`);
+
+  ctx.save();
+
+  ctx.globalAlpha = 0.75 + pulse * 0.2;
+  ctx.fillStyle = gradient;
+
+  ctx.beginPath();
+  ctx.arc(
+    lightX,
+    lightY,
+    spotlightRadius,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  // Small illuminated point at the front of the guard.
+  ctx.globalAlpha = isAlerted ? 0.85 : 0.55;
+  ctx.fillStyle = isAlerted ? "#ff9ba2" : "#ffe0a6";
+  ctx.shadowBlur = 10 + pulse * 5;
+  ctx.shadowColor = isAlerted ? "#ff6b75" : "#f5c36f";
+
+  ctx.beginPath();
+  ctx.arc(lightX, lightY, 2 + pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function drawGuard(guard) {
   const isAlerted = pointInsideVisionCone(player, guard);
   const alertPulse = 1 + Math.sin(elapsed * 10) * 0.12;
+  const angle = guardAngle(guard);
 
   const guardColor = isAlerted
     ? "#ff5b65"
@@ -874,6 +938,9 @@ function drawGuard(guard) {
 
   // Commit 11: Draw animated detection pulse behind the guard.
   drawGuardDetectionPulse(guard, isAlerted);
+
+  // Commit 12: Draw the animated spotlight before the guard body.
+  drawGuardSpotlight(guard, isAlerted, angle);
 
   ctx.shadowBlur = isAlerted ? 24 * alertPulse : 14;
   ctx.shadowColor = guardColor;
@@ -894,8 +961,6 @@ function drawGuard(guard) {
   ctx.strokeStyle = isAlerted ? "#ffe1e1" : "#fff0d5";
   ctx.lineWidth = isAlerted ? 3 : 2;
   ctx.stroke();
-
-  const angle = guardAngle(guard);
 
   ctx.strokeStyle = isAlerted ? "#5c1720" : "#49301f";
   ctx.lineWidth = 3;
