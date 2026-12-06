@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 5: Guard Patrol Direction Indicator.
+// Commit 6: Guard Vision Cone Pulse.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -134,7 +134,7 @@ function startLevel(number) {
 
   player = createPlayer(levelConfig.spawn);
   walls = levelConfig.walls.map(item => ({ ...item }));
-  blockers = levelConfig.blockers.map(item => ({ ...item, x: item.x, y: item.y }));
+  blockers = levelConfig.blockers.map(item => ({ ...item }));
   guards = levelConfig.guards.map(item => ({ ...item }));
 
   elapsed = 0;
@@ -381,7 +381,7 @@ function guardAngle(guard) {
     Math.sin(elapsed * guard.speed + guard.phase) * guard.sweep;
 }
 
-// Commit 5: Calculate the guard's current patrol turning direction.
+// Commit 5: Calculate guard patrol turning direction.
 function guardTurnDirection(guard) {
   const patrolProgress = elapsed * guard.speed + guard.phase;
   const angularVelocity =
@@ -394,7 +394,7 @@ function guardTurnDirection(guard) {
   return angularVelocity > 0 ? 1 : -1;
 }
 
-// Commit 5: Draw a small curved arrow showing patrol turning direction.
+// Commit 5: Draw patrol turning direction indicator.
 function drawPatrolIndicator(guard, angle) {
   const direction = guardTurnDirection(guard);
 
@@ -413,7 +413,6 @@ function drawPatrolIndicator(guard, angle) {
   ctx.lineWidth = 2;
   ctx.lineCap = "round";
 
-  // Curved patrol direction line
   ctx.beginPath();
 
   ctx.arc(
@@ -427,7 +426,6 @@ function drawPatrolIndicator(guard, angle) {
 
   ctx.stroke();
 
-  // Arrowhead at the end of the curved line
   const arrowX = guard.x + Math.cos(endAngle) * radius;
   const arrowY = guard.y + Math.sin(endAngle) * radius;
 
@@ -646,9 +644,22 @@ function drawWalls() {
   });
 }
 
+// Commit 6: Pulsing guard vision cone.
 function drawVision(guard) {
   const angle = guardAngle(guard);
   const isAlerted = pointInsideVisionCone(player, guard);
+
+  const pulse = (Math.sin(elapsed * 4 + guard.phase) + 1) / 2;
+
+  const visualRange = guard.range * (1 + pulse * 0.025);
+
+  const fillOpacity = isAlerted
+    ? 0.20 + pulse * 0.09
+    : 0.14 + pulse * 0.07;
+
+  const strokeOpacity = isAlerted
+    ? 0.48 + pulse * 0.22
+    : 0.25 + pulse * 0.15;
 
   ctx.save();
 
@@ -658,7 +669,7 @@ function drawVision(guard) {
   ctx.arc(
     guard.x,
     guard.y,
-    guard.range,
+    visualRange,
     angle - guard.width / 2,
     angle + guard.width / 2
   );
@@ -666,16 +677,19 @@ function drawVision(guard) {
   ctx.closePath();
 
   ctx.fillStyle = isAlerted
-    ? "rgba(255, 91, 101, .24)"
-    : "rgba(245, 177, 83, .19)";
+    ? `rgba(255, 91, 101, ${fillOpacity})`
+    : `rgba(245, 177, 83, ${fillOpacity})`;
 
   ctx.fill();
 
   ctx.strokeStyle = isAlerted
-    ? "rgba(255, 120, 130, .55)"
-    : "rgba(245, 190, 105, .32)";
+    ? `rgba(255, 120, 130, ${strokeOpacity})`
+    : `rgba(245, 190, 105, ${strokeOpacity})`;
 
-  ctx.lineWidth = isAlerted ? 2 : 1.5;
+  ctx.lineWidth = isAlerted
+    ? 1.8 + pulse * 0.7
+    : 1.3 + pulse * 0.5;
+
   ctx.stroke();
 
   ctx.restore();
@@ -691,7 +705,6 @@ function drawGuard(guard) {
 
   ctx.save();
 
-  // Guard alert glow animation
   ctx.shadowBlur = isAlerted ? 24 * alertPulse : 14;
   ctx.shadowColor = guardColor;
   ctx.fillStyle = guardColor;
@@ -712,7 +725,6 @@ function drawGuard(guard) {
   ctx.lineWidth = isAlerted ? 3 : 2;
   ctx.stroke();
 
-  // Guard vision direction
   const angle = guardAngle(guard);
 
   ctx.strokeStyle = isAlerted ? "#5c1720" : "#49301f";
@@ -728,10 +740,9 @@ function drawGuard(guard) {
 
   ctx.stroke();
 
-  // Commit 5: Patrol turning direction indicator
+  // Commit 5: Patrol turning direction indicator.
   drawPatrolIndicator(guard, angle);
 
-  // Alert indicator
   if (isAlerted) {
     ctx.fillStyle = "#ff8b91";
     ctx.font = "bold 11px Arial";
@@ -780,7 +791,7 @@ function drawPlayer() {
 
   ctx.save();
 
-  // Detection warning ring
+  // Detection warning ring.
   if (detection > 0.02) {
     const pulse = 1 + Math.sin(elapsed * 9) * 0.08;
     const ringRadius = (PLAYER.radius + 8 + detection * 7) * pulse;
@@ -806,7 +817,7 @@ function drawPlayer() {
     ctx.globalAlpha = 1;
   }
 
-  // Player body
+  // Player body.
   ctx.shadowBlur = 18;
   ctx.shadowColor = PLAYER.color;
   ctx.fillStyle = PLAYER.color;
@@ -827,7 +838,7 @@ function drawPlayer() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Direction indicator
+  // Direction indicator.
   const eyeX = player.x + player.facingX * 5;
   const eyeY = player.y + player.facingY * 5;
 
@@ -837,7 +848,6 @@ function drawPlayer() {
   ctx.arc(eyeX, eyeY, 3, 0, Math.PI * 2);
   ctx.fill();
 
-  // Forward direction marker
   ctx.strokeStyle = "rgba(226, 255, 248, 0.85)";
   ctx.lineWidth = 2.5;
   ctx.lineCap = "round";
@@ -932,7 +942,7 @@ ui.mobileRestartButton.addEventListener("click", () => {
   }
 });
 
-// Initial screen
+// Initial screen.
 drawFloor();
 
 ctx.fillStyle = "#53e0c7";
