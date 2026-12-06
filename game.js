@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 9: Animated Exit Beacon.
+// Commit 10: Animated Player Shield.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -997,8 +997,67 @@ function drawExit() {
   ctx.restore();
 }
 
+// Commit 10: Animated player shield effect.
+function drawPlayerShield() {
+  if (!player) return;
+
+  // Shield fades as detection increases.
+  const fade = Math.max(0, 1 - detection / 0.18);
+
+  if (fade <= 0) return;
+
+  const pulse = (Math.sin(elapsed * 4) + 1) / 2;
+  const rotation = elapsed * 0.9;
+  const radius = PLAYER.radius + 10 + pulse * 3;
+
+  ctx.save();
+
+  ctx.translate(player.x, player.y);
+  ctx.rotate(rotation);
+
+  ctx.globalAlpha = fade * (0.45 + pulse * 0.25);
+  ctx.strokeStyle = "#53e0c7";
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+
+  // Three rotating shield segments.
+  for (let i = 0; i < 3; i++) {
+    const startAngle = (Math.PI * 2 / 3) * i;
+
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      radius,
+      startAngle,
+      startAngle + 0.85
+    );
+    ctx.stroke();
+  }
+
+  // Small glowing shield markers.
+  ctx.fillStyle = "#a5fff0";
+  ctx.shadowBlur = 10;
+  ctx.shadowColor = "#53e0c7";
+
+  for (let i = 0; i < 3; i++) {
+    const angle = (Math.PI * 2 / 3) * i;
+    const markerX = Math.cos(angle) * radius;
+    const markerY = Math.sin(angle) * radius;
+
+    ctx.beginPath();
+    ctx.arc(markerX, markerY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function drawPlayer() {
   if (!player) return;
+
+  // Commit 10: Draw shield before the player.
+  drawPlayerShield();
 
   ctx.save();
 
