@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 15: Animated Guard Energy Aura.
+// Commit 16: Animated Guard Status Sparks.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -143,11 +143,14 @@ function startLevel(number) {
   walls = levelConfig.walls.map(item => ({ ...item }));
   blockers = levelConfig.blockers.map(item => ({ ...item }));
 
-  // Commit 13: Give every guard its own patrol trail.
+  // Commit 13: Patrol trails.
+  // Commit 16: Individual guard spark states.
   guards = levelConfig.guards.map(item => ({
     ...item,
     trail: [],
-    trailTimer: 0
+    trailTimer: 0,
+    sparkTimer: 0,
+    sparks: []
   }));
 
   elapsed = 0;
@@ -193,12 +196,14 @@ function finishLevel() {
   if (levelNumber === 1) {
     state = "levelComplete";
     ui.overlayTitle.textContent = "TRAINING COMPLETE";
-    ui.overlayMessage.textContent = "Great work. You understand the guards' vision patterns. Level 2 adds moving blockers and a time limit.";
+    ui.overlayMessage.textContent =
+      "Great work. You understand the guards' vision patterns. Level 2 adds moving blockers and a time limit.";
     ui.mainButton.textContent = "Start level 2";
   } else {
     state = "won";
     ui.overlayTitle.textContent = "MISSION COMPLETE";
-    ui.overlayMessage.textContent = `You escaped both levels. Final score: ${score}.`;
+    ui.overlayMessage.textContent =
+      `You escaped both levels. Final score: ${score}.`;
     ui.mainButton.textContent = "Play again";
   }
 
@@ -369,12 +374,9 @@ function addFootstep() {
 
   const stepDistance = PLAYER.radius + 5;
 
-  const x = player.x + backX * stepDistance + sideX * 5;
-  const y = player.y + backY * stepDistance + sideY * 5;
-
   footsteps.push({
-    x,
-    y,
+    x: player.x + backX * stepDistance + sideX * 5,
+    y: player.y + backY * stepDistance + sideY * 5,
     angle: Math.atan2(player.facingY, player.facingX),
     life: 0.65,
     maxLife: 0.65,
@@ -464,9 +466,7 @@ function guardTurnDirection(guard) {
   const angularVelocity =
     Math.cos(patrolProgress) * guard.speed * guard.sweep;
 
-  if (Math.abs(angularVelocity) < 0.015) {
-    return 0;
-  }
+  if (Math.abs(angularVelocity) < 0.015) return 0;
 
   return angularVelocity > 0 ? 1 : -1;
 }
@@ -490,7 +490,6 @@ function drawPatrolIndicator(guard, angle) {
   ctx.lineCap = "round";
 
   ctx.beginPath();
-
   ctx.arc(
     guard.x,
     guard.y,
@@ -499,12 +498,10 @@ function drawPatrolIndicator(guard, angle) {
     endAngle,
     direction < 0
   );
-
   ctx.stroke();
 
   const arrowX = guard.x + Math.cos(endAngle) * radius;
   const arrowY = guard.y + Math.sin(endAngle) * radius;
-
   const tangentAngle = endAngle + direction * Math.PI / 2;
   const arrowLength = 7;
 
@@ -534,26 +531,22 @@ function pointInsideVisionCone(point, guard) {
   const dy = point.y - guard.y;
   const distance = Math.hypot(dx, dy);
 
-  if (distance > guard.range || distance < 1) {
-    return false;
-  }
+  if (distance > guard.range || distance < 1) return false;
 
   const angleToPlayer = Math.atan2(dy, dx);
+  const currentAngle = guardAngle(guard);
 
   const difference = Math.atan2(
-    Math.sin(angleToPlayer - guardAngle(guard)),
-    Math.cos(angleToPlayer - guardAngle(guard))
+    Math.sin(angleToPlayer - currentAngle),
+    Math.cos(angleToPlayer - currentAngle)
   );
 
-  if (Math.abs(difference) > guard.width / 2) {
-    return false;
-  }
+  if (Math.abs(difference) > guard.width / 2) return false;
 
   const steps = Math.max(2, Math.ceil(distance / 12));
 
   for (let step = 1; step < steps; step++) {
     const t = step / steps;
-
     const sampleX = guard.x + dx * t;
     const sampleY = guard.y + dy * t;
 
@@ -604,8 +597,11 @@ function update(dt) {
   movePlayer(dt);
   updateFootsteps(dt);
 
-  // Commit 13: Record the recent facing direction of every guard.
+  // Commit 13: Update guard patrol trails.
   updateGuardTrails(dt);
+
+  // Commit 16: Update animated guard status sparks.
+  updateGuardStatusSparks(dt);
 
   updateDetection(dt);
 
@@ -691,9 +687,73 @@ function drawGuardTrails(guard) {
     ctx.fillStyle = isAlerted ? "#ff8992" : "#ffe0a6";
 
     ctx.beginPath();
+    ctx.arc(point.x, point.y, 1.5 + alpha * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
+// Commit 16: Update animated guard status sparks.
+function updateGuardStatusSparks(dt) {
+  guards.forEach(guard => {
+    guard.sparks = guard.sparks || [];
+    guard.sparkTimer = (guard.sparkTimer || 0) + dt;
+
+    const isAlerted = pointInsideVisionCone(player, guard);
+
+    if (guard.sparkTimer >= 0.14) {
+      guard.sparkTimer = 0;
+
+      for (let i = 0; i < 2; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 18 + Math.random() * 28;
+
+        guard.sparks.push({
+          x: guard.x + Math.cos(angle) * 13,
+          y: guard.y + Math.sin(angle) * 13,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.45,
+          maxLife: 0.45,
+          alerted: isAlerted
+        });
+      }
+    }
+
+    guard.sparks.forEach(spark => {
+      spark.x += spark.vx * dt;
+      spark.y += spark.vy * dt;
+      spark.life -= dt;
+    });
+
+    guard.sparks = guard.sparks.filter(spark => spark.life > 0);
+
+    if (guard.sparks.length > 24) {
+      guard.sparks.splice(0, guard.sparks.length - 24);
+    }
+  });
+}
+
+// Commit 16: Draw glowing status sparks around guards.
+function drawGuardStatusSparks(guard) {
+  if (!guard.sparks || guard.sparks.length === 0) return;
+
+  ctx.save();
+
+  guard.sparks.forEach(spark => {
+    const alpha = Math.max(0, spark.life / spark.maxLife);
+    const color = spark.alerted ? "#ff6875" : "#ffd58a";
+
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.shadowBlur = 9;
+    ctx.shadowColor = color;
+
+    ctx.beginPath();
     ctx.arc(
-      point.x,
-      point.y,
+      spark.x,
+      spark.y,
       1.5 + alpha * 1.5,
       0,
       Math.PI * 2
@@ -730,7 +790,6 @@ function updateHud() {
   ui.statusDot.classList.toggle("alert", detection >= 0.7);
 
   const percent = Math.round(detection * 100);
-
   ui.progressFill.style.width = `${percent}%`;
 
   ui.progressFill.style.background = detection >= 0.7
@@ -775,12 +834,7 @@ function drawWalls() {
     ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
 
     ctx.fillStyle = "rgba(255,255,255,.09)";
-    ctx.fillRect(
-      wall.x + 4,
-      wall.y + 4,
-      wall.w - 8,
-      wall.h - 8
-    );
+    ctx.fillRect(wall.x + 4, wall.y + 4, wall.w - 8, wall.h - 8);
 
     ctx.strokeStyle = "#7890a1";
     ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
@@ -799,12 +853,7 @@ function drawWalls() {
     );
 
     ctx.strokeStyle = "#c0d0d8";
-    ctx.strokeRect(
-      blocker.x,
-      blocker.y,
-      blocker.w,
-      blocker.h
-    );
+    ctx.strokeRect(blocker.x, blocker.y, blocker.w, blocker.h);
   });
 }
 
@@ -813,20 +862,12 @@ function drawRangeIndicator(guard, angle, pulse, isAlerted) {
   const startAngle = angle - guard.width / 2;
   const endAngle = angle + guard.width / 2;
 
-  const indicatorColor = isAlerted
-    ? "#ff7882"
-    : "#f5c36f";
+  const indicatorColor = isAlerted ? "#ff7882" : "#f5c36f";
 
   ctx.save();
 
   ctx.beginPath();
-  ctx.arc(
-    guard.x,
-    guard.y,
-    range,
-    startAngle,
-    endAngle
-  );
+  ctx.arc(guard.x, guard.y, range, startAngle, endAngle);
 
   ctx.strokeStyle = indicatorColor;
   ctx.globalAlpha = isAlerted ? 0.85 : 0.55;
@@ -849,13 +890,7 @@ function drawRangeIndicator(guard, angle, pulse, isAlerted) {
   ctx.shadowColor = indicatorColor;
 
   ctx.beginPath();
-  ctx.arc(
-    markerX,
-    markerY,
-    4 + pulse * 2,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(markerX, markerY, 4 + pulse * 2, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
@@ -864,9 +899,7 @@ function drawRangeIndicator(guard, angle, pulse, isAlerted) {
 function drawVision(guard) {
   const angle = guardAngle(guard);
   const isAlerted = pointInsideVisionCone(player, guard);
-
   const pulse = (Math.sin(elapsed * 4 + guard.phase) + 1) / 2;
-
   const visualRange = guard.range * (1 + pulse * 0.025);
 
   const fillOpacity = isAlerted
@@ -881,7 +914,6 @@ function drawVision(guard) {
 
   ctx.beginPath();
   ctx.moveTo(guard.x, guard.y);
-
   ctx.arc(
     guard.x,
     guard.y,
@@ -889,7 +921,6 @@ function drawVision(guard) {
     angle - guard.width / 2,
     angle + guard.width / 2
   );
-
   ctx.closePath();
 
   ctx.fillStyle = isAlerted
@@ -902,10 +933,7 @@ function drawVision(guard) {
     ? `rgba(255, 120, 130, ${strokeOpacity})`
     : `rgba(245, 190, 105, ${strokeOpacity})`;
 
-  ctx.lineWidth = isAlerted
-    ? 1.8 + pulse * 0.7
-    : 1.3 + pulse * 0.5;
-
+  ctx.lineWidth = isAlerted ? 1.8 + pulse * 0.7 : 1.3 + pulse * 0.5;
   ctx.stroke();
 
   drawRangeIndicator(guard, angle, pulse, isAlerted);
@@ -916,22 +944,14 @@ function drawVision(guard) {
 // Commit 15: Animated pulsing energy aura around each guard.
 function drawGuardAura(guard, isAlerted) {
   const pulse = (Math.sin(elapsed * 3.5 + guard.phase) + 1) / 2;
-
-  const color = isAlerted
-    ? "255, 91, 101"
-    : "245, 190, 105";
-
+  const color = isAlerted ? "255, 91, 101" : "245, 190, 105";
   const radius = 23 + pulse * 6;
 
   ctx.save();
 
   const gradient = ctx.createRadialGradient(
-    guard.x,
-    guard.y,
-    5,
-    guard.x,
-    guard.y,
-    radius + 12
+    guard.x, guard.y, 5,
+    guard.x, guard.y, radius + 12
   );
 
   gradient.addColorStop(
@@ -947,37 +967,19 @@ function drawGuardAura(guard, isAlerted) {
   gradient.addColorStop(1, `rgba(${color}, 0)`);
 
   ctx.fillStyle = gradient;
-
   ctx.beginPath();
-  ctx.arc(
-    guard.x,
-    guard.y,
-    radius + 12,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(guard.x, guard.y, radius + 12, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = `rgba(${color}, ${0.35 + pulse * 0.4})`;
   ctx.lineWidth = 1.5;
 
   ctx.beginPath();
-  ctx.arc(
-    guard.x,
-    guard.y,
-    radius,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(guard.x, guard.y, radius, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Three small orbiting energy particles.
   for (let i = 0; i < 3; i++) {
-    const angle =
-      elapsed * 1.5 +
-      guard.phase +
-      i * (Math.PI * 2 / 3);
-
+    const angle = elapsed * 1.5 + guard.phase + i * (Math.PI * 2 / 3);
     const particleX = guard.x + Math.cos(angle) * radius;
     const particleY = guard.y + Math.sin(angle) * radius;
 
@@ -986,13 +988,7 @@ function drawGuardAura(guard, isAlerted) {
     ctx.shadowColor = ctx.fillStyle;
 
     ctx.beginPath();
-    ctx.arc(
-      particleX,
-      particleY,
-      2,
-      0,
-      Math.PI * 2
-    );
+    ctx.arc(particleX, particleY, 2, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1005,9 +1001,7 @@ function drawGuardDetectionPulse(guard, isAlerted) {
   const ringCount = 2;
   const baseRadius = 19;
 
-  const pulseColor = isAlerted
-    ? "#ff6b75"
-    : "#f5c36f";
+  const pulseColor = isAlerted ? "#ff6b75" : "#f5c36f";
 
   ctx.save();
 
@@ -1025,16 +1019,8 @@ function drawGuardDetectionPulse(guard, isAlerted) {
     const alpha = (1 - progress) * (isAlerted ? 0.65 : 0.38);
 
     ctx.globalAlpha = alpha;
-
     ctx.beginPath();
-    ctx.arc(
-      guard.x,
-      guard.y,
-      radius,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.arc(guard.x, guard.y, radius, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -1044,24 +1030,17 @@ function drawGuardDetectionPulse(guard, isAlerted) {
 // Commit 12: Animated spotlight glow in front of each guard.
 function drawGuardSpotlight(guard, isAlerted, angle) {
   const pulse = (Math.sin(elapsed * 5 + guard.phase) + 1) / 2;
-
   const spotlightDistance = 19;
   const spotlightRadius = 34 + pulse * 5;
 
   const lightX = guard.x + Math.cos(angle) * spotlightDistance;
   const lightY = guard.y + Math.sin(angle) * spotlightDistance;
 
-  const lightColor = isAlerted
-    ? "255, 91, 101"
-    : "245, 190, 105";
+  const lightColor = isAlerted ? "255, 91, 101" : "245, 190, 105";
 
   const gradient = ctx.createRadialGradient(
-    lightX,
-    lightY,
-    2,
-    lightX,
-    lightY,
-    spotlightRadius
+    lightX, lightY, 2,
+    lightX, lightY, spotlightRadius
   );
 
   gradient.addColorStop(
@@ -1082,13 +1061,7 @@ function drawGuardSpotlight(guard, isAlerted, angle) {
   ctx.fillStyle = gradient;
 
   ctx.beginPath();
-  ctx.arc(
-    lightX,
-    lightY,
-    spotlightRadius,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(lightX, lightY, spotlightRadius, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.globalAlpha = isAlerted ? 0.85 : 0.55;
@@ -1112,7 +1085,6 @@ function drawGuardEyes(guard, isAlerted, angle) {
 
   const forwardX = Math.cos(angle);
   const forwardY = Math.sin(angle);
-
   const sideX = -forwardY;
   const sideY = forwardX;
 
@@ -1128,23 +1100,13 @@ function drawGuardEyes(guard, isAlerted, angle) {
 
   for (const side of [-1, 1]) {
     const eyeX =
-      guard.x +
-      forwardX * eyeForward +
-      sideX * eyeSpacing * side;
+      guard.x + forwardX * eyeForward + sideX * eyeSpacing * side;
 
     const eyeY =
-      guard.y +
-      forwardY * eyeForward +
-      sideY * eyeSpacing * side;
+      guard.y + forwardY * eyeForward + sideY * eyeSpacing * side;
 
     ctx.beginPath();
-    ctx.arc(
-      eyeX,
-      eyeY,
-      2.1 + pulse * 0.35,
-      0,
-      Math.PI * 2
-    );
+    ctx.arc(eyeX, eyeY, 2.1 + pulse * 0.35, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1156,19 +1118,20 @@ function drawGuard(guard) {
   const alertPulse = 1 + Math.sin(elapsed * 10) * 0.12;
   const angle = guardAngle(guard);
 
-  const guardColor = isAlerted
-    ? "#ff5b65"
-    : "#f0a45c";
+  const guardColor = isAlerted ? "#ff5b65" : "#f0a45c";
 
   ctx.save();
 
-  // Commit 15: Draw energy aura behind the guard.
+  // Commit 15: Energy aura.
   drawGuardAura(guard, isAlerted);
 
-  // Commit 11: Draw animated detection pulse behind the guard.
+  // Commit 16: Animated status sparks.
+  drawGuardStatusSparks(guard);
+
+  // Commit 11: Detection pulse.
   drawGuardDetectionPulse(guard, isAlerted);
 
-  // Commit 12: Draw the animated spotlight before the guard body.
+  // Commit 12: Spotlight.
   drawGuardSpotlight(guard, isAlerted, angle);
 
   ctx.shadowBlur = isAlerted ? 24 * alertPulse : 14;
@@ -1197,15 +1160,13 @@ function drawGuard(guard) {
 
   ctx.beginPath();
   ctx.moveTo(guard.x, guard.y);
-
   ctx.lineTo(
     guard.x + Math.cos(angle) * 17,
     guard.y + Math.sin(angle) * 17
   );
-
   ctx.stroke();
 
-  // Commit 14: Draw animated glowing eyes.
+  // Commit 14: Glowing eyes.
   drawGuardEyes(guard, isAlerted, angle);
 
   // Commit 5: Patrol direction indicator.
@@ -1249,29 +1210,19 @@ function drawFootsteps() {
   ctx.restore();
 }
 
-// Commit 9: Draw an animated beacon around the exit.
+// Commit 9: Animated exit beacon.
 function drawExit() {
   const exit = levelConfig.exit;
-
   const pulse = (Math.sin(elapsed * 3) + 1) / 2;
   const scale = 1 + pulse * 0.08;
-
   const rotation = elapsed * 1.4;
   const beaconRadius = exit.radius + 12;
 
   ctx.save();
-
   ctx.translate(exit.x, exit.y);
 
   ctx.beginPath();
-  ctx.arc(
-    0,
-    0,
-    beaconRadius + pulse * 9,
-    0,
-    Math.PI * 2
-  );
-
+  ctx.arc(0, 0, beaconRadius + pulse * 9, 0, Math.PI * 2);
   ctx.strokeStyle = "#8bf0a8";
   ctx.globalAlpha = 0.18 + pulse * 0.25;
   ctx.lineWidth = 2;
@@ -1287,7 +1238,6 @@ function drawExit() {
   ctx.fill();
 
   ctx.shadowBlur = 0;
-
   ctx.strokeStyle = "#9cf0a9";
   ctx.lineWidth = 3;
 
@@ -1299,19 +1249,11 @@ function drawExit() {
   ctx.rotate(rotation);
 
   ctx.beginPath();
-  ctx.arc(
-    0,
-    0,
-    beaconRadius,
-    0,
-    Math.PI * 2
-  );
-
+  ctx.arc(0, 0, beaconRadius, 0, Math.PI * 2);
   ctx.strokeStyle = "rgba(156, 240, 169, 0.8)";
   ctx.lineWidth = 2;
   ctx.setLineDash([5, 8]);
   ctx.stroke();
-
   ctx.setLineDash([]);
 
   const lightX = Math.cos(rotation) * beaconRadius;
@@ -1336,12 +1278,11 @@ function drawExit() {
   ctx.restore();
 }
 
-// Commit 10: Animated player shield effect.
+// Commit 10: Animated player shield.
 function drawPlayerShield() {
   if (!player) return;
 
   const fade = Math.max(0, 1 - detection / 0.18);
-
   if (fade <= 0) return;
 
   const pulse = (Math.sin(elapsed * 4) + 1) / 2;
@@ -1349,7 +1290,6 @@ function drawPlayerShield() {
   const radius = PLAYER.radius + 10 + pulse * 3;
 
   ctx.save();
-
   ctx.translate(player.x, player.y);
   ctx.rotate(rotation);
 
@@ -1362,13 +1302,7 @@ function drawPlayerShield() {
     const startAngle = (Math.PI * 2 / 3) * i;
 
     ctx.beginPath();
-    ctx.arc(
-      0,
-      0,
-      radius,
-      startAngle,
-      startAngle + 0.85
-    );
+    ctx.arc(0, 0, radius, startAngle, startAngle + 0.85);
     ctx.stroke();
   }
 
@@ -1378,11 +1312,15 @@ function drawPlayerShield() {
 
   for (let i = 0; i < 3; i++) {
     const angle = (Math.PI * 2 / 3) * i;
-    const markerX = Math.cos(angle) * radius;
-    const markerY = Math.sin(angle) * radius;
 
     ctx.beginPath();
-    ctx.arc(markerX, markerY, 2.5, 0, Math.PI * 2);
+    ctx.arc(
+      Math.cos(angle) * radius,
+      Math.sin(angle) * radius,
+      2.5,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
   }
 
@@ -1405,14 +1343,7 @@ function drawPlayer() {
       : "#f3c66b";
 
     ctx.beginPath();
-    ctx.arc(
-      player.x,
-      player.y,
-      ringRadius,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.arc(player.x, player.y, ringRadius, 0, Math.PI * 2);
     ctx.strokeStyle = warningColor;
     ctx.globalAlpha = 0.45 + detection * 0.5;
     ctx.lineWidth = 2 + detection * 2;
@@ -1426,13 +1357,7 @@ function drawPlayer() {
   ctx.fillStyle = PLAYER.color;
 
   ctx.beginPath();
-  ctx.arc(
-    player.x,
-    player.y,
-    PLAYER.radius,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(player.x, player.y, PLAYER.radius, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.shadowBlur = 0;
@@ -1441,7 +1366,6 @@ function drawPlayer() {
   const eyeY = player.y + player.facingY * 5;
 
   ctx.fillStyle = "#12343a";
-
   ctx.beginPath();
   ctx.arc(eyeX, eyeY, 3, 0, Math.PI * 2);
   ctx.fill();
@@ -1451,17 +1375,14 @@ function drawPlayer() {
   ctx.lineCap = "round";
 
   ctx.beginPath();
-
   ctx.moveTo(
     player.x + player.facingX * 8,
     player.y + player.facingY * 8
   );
-
   ctx.lineTo(
     player.x + player.facingX * 15,
     player.y + player.facingY * 15
   );
-
   ctx.stroke();
 
   ctx.restore();
@@ -1473,11 +1394,10 @@ function render() {
 
   guards.forEach(drawVision);
 
-  // Commit 13: Render patrol trails behind the guards.
+  // Commit 13: Patrol trails behind guards.
   guards.forEach(drawGuardTrails);
 
   drawWalls();
-
   drawFootsteps();
 
   guards.forEach(drawGuard);
@@ -1487,11 +1407,7 @@ function render() {
   ctx.font = "bold 12px Arial";
   ctx.textAlign = "left";
 
-  ctx.fillText(
-    `G0826 · LEVEL ${levelNumber}`,
-    22,
-    30
-  );
+  ctx.fillText(`G0826 · LEVEL ${levelNumber}`, 22, 30);
 }
 
 function gameLoop(timestamp) {
@@ -1505,10 +1421,7 @@ function gameLoop(timestamp) {
     ? (timestamp - lastTimestamp) / 1000
     : 0;
 
-  const dt = Math.min(
-    Math.max(rawDelta, 0),
-    GAME.maxDelta
-  );
+  const dt = Math.min(Math.max(rawDelta, 0), GAME.maxDelta);
 
   lastTimestamp = timestamp;
 
