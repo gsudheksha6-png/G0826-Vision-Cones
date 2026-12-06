@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 7: Animated Guard Vision Range Indicator.
+// Commit 8: Animated Player Footsteps.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -105,13 +105,19 @@ let detection = 0;
 let lastTimestamp = 0;
 let exitReached = false;
 
+// Commit 8: Footstep animation state.
+let footstepTimer = 0;
+let footstepPhase = 0;
+let footsteps = [];
+
 function createPlayer(position) {
   return {
     x: position.x,
     y: position.y,
     radius: PLAYER.radius,
     facingX: 1,
-    facingY: 0
+    facingY: 0,
+    moving: false
   };
 }
 
@@ -143,6 +149,11 @@ function startLevel(number) {
   detection = 0;
   exitReached = false;
   lastTimestamp = 0;
+
+  // Reset footsteps for each level.
+  footstepTimer = 0;
+  footstepPhase = 0;
+  footsteps = [];
 
   clearInputs();
   state = "playing";
@@ -340,8 +351,58 @@ function canOccupy(x, y) {
   );
 }
 
+// Commit 8: Create a fading footprint behind the player.
+function addFootstep() {
+  if (!player) return;
+
+  const side = footstepPhase % 2 === 0 ? -1 : 1;
+  const backX = -player.facingX;
+  const backY = -player.facingY;
+
+  const sideX = -player.facingY * side;
+  const sideY = player.facingX * side;
+
+  const stepDistance = PLAYER.radius + 5;
+
+  const x = player.x + backX * stepDistance + sideX * 5;
+  const y = player.y + backY * stepDistance + sideY * 5;
+
+  footsteps.push({
+    x,
+    y,
+    angle: Math.atan2(player.facingY, player.facingX),
+    life: 0.65,
+    maxLife: 0.65,
+    side
+  });
+
+  footstepPhase++;
+}
+
+// Commit 8: Update and fade old footprints.
+function updateFootsteps(dt) {
+  footsteps.forEach(step => {
+    step.life -= dt;
+  });
+
+  footsteps = footsteps.filter(step => step.life > 0);
+
+  if (player && player.moving) {
+    footstepTimer += dt;
+
+    if (footstepTimer >= 0.17) {
+      footstepTimer = 0;
+      addFootstep();
+    }
+  } else {
+    footstepTimer = 0;
+  }
+}
+
 function movePlayer(dt) {
   const movement = getMovement();
+
+  player.moving = false;
 
   if (!movement.x && !movement.y) return;
 
@@ -353,13 +414,23 @@ function movePlayer(dt) {
   const nextX = player.x + movement.x * distance;
   const nextY = player.y + movement.y * distance;
 
+  let moved = false;
+
   if (canOccupy(nextX, player.y)) {
-    player.x = nextX;
+    if (Math.abs(nextX - player.x) > 0.001) {
+      player.x = nextX;
+      moved = true;
+    }
   }
 
   if (canOccupy(player.x, nextY)) {
-    player.y = nextY;
+    if (Math.abs(nextY - player.y) > 0.001) {
+      player.y = nextY;
+      moved = true;
+    }
   }
+
+  player.moving = moved;
 }
 
 function updateBlockers() {
@@ -383,7 +454,6 @@ function guardAngle(guard) {
     Math.sin(elapsed * guard.speed + guard.phase) * guard.sweep;
 }
 
-// Commit 5: Calculate guard patrol turning direction.
 function guardTurnDirection(guard) {
   const patrolProgress = elapsed * guard.speed + guard.phase;
   const angularVelocity =
@@ -396,7 +466,6 @@ function guardTurnDirection(guard) {
   return angularVelocity > 0 ? 1 : -1;
 }
 
-// Commit 5: Draw patrol turning direction indicator.
 function drawPatrolIndicator(guard, angle) {
   const direction = guardTurnDirection(guard);
 
@@ -528,6 +597,7 @@ function update(dt) {
 
   updateBlockers();
   movePlayer(dt);
+  updateFootsteps(dt);
   updateDetection(dt);
 
   const dx = player.x - levelConfig.exit.x;
@@ -646,7 +716,6 @@ function drawWalls() {
   });
 }
 
-// Commit 7: Animated guard vision range indicator.
 function drawRangeIndicator(guard, angle, pulse, isAlerted) {
   const range = guard.range * (1 + pulse * 0.025);
   const startAngle = angle - guard.width / 2;
@@ -658,7 +727,6 @@ function drawRangeIndicator(guard, angle, pulse, isAlerted) {
 
   ctx.save();
 
-  // Dashed outer range boundary.
   ctx.beginPath();
   ctx.arc(
     guard.x,
@@ -676,7 +744,6 @@ function drawRangeIndicator(guard, angle, pulse, isAlerted) {
 
   ctx.setLineDash([]);
 
-  // Animated marker moving along the range boundary.
   const markerProgress = (elapsed * 0.7 + guard.phase) % 1;
   const markerAngle =
     startAngle + (endAngle - startAngle) * markerProgress;
@@ -702,7 +769,6 @@ function drawRangeIndicator(guard, angle, pulse, isAlerted) {
   ctx.restore();
 }
 
-// Commit 6 + 7: Pulsing vision cone and animated range indicator.
 function drawVision(guard) {
   const angle = guardAngle(guard);
   const isAlerted = pointInsideVisionCone(player, guard);
@@ -750,7 +816,6 @@ function drawVision(guard) {
 
   ctx.stroke();
 
-  // Commit 7: Draw animated guard range boundary.
   drawRangeIndicator(guard, angle, pulse, isAlerted);
 
   ctx.restore();
@@ -801,7 +866,6 @@ function drawGuard(guard) {
 
   ctx.stroke();
 
-  // Commit 5: Patrol turning direction indicator.
   drawPatrolIndicator(guard, angle);
 
   if (isAlerted) {
@@ -810,6 +874,36 @@ function drawGuard(guard) {
     ctx.textAlign = "center";
     ctx.fillText("!", guard.x, guard.y - 31);
   }
+
+  ctx.restore();
+}
+
+// Commit 8: Draw fading animated footprints.
+function drawFootsteps() {
+  ctx.save();
+
+  footsteps.forEach(step => {
+    const alpha = Math.max(0, step.life / step.maxLife);
+
+    ctx.save();
+    ctx.translate(step.x, step.y);
+    ctx.rotate(step.angle);
+
+    ctx.globalAlpha = alpha * 0.48;
+    ctx.fillStyle = "#9de8dc";
+
+    // Small footprint shape.
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 3, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Small toe mark.
+    ctx.beginPath();
+    ctx.arc(2, -4, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  });
 
   ctx.restore();
 }
@@ -852,7 +946,6 @@ function drawPlayer() {
 
   ctx.save();
 
-  // Detection warning ring.
   if (detection > 0.02) {
     const pulse = 1 + Math.sin(elapsed * 9) * 0.08;
     const ringRadius = (PLAYER.radius + 8 + detection * 7) * pulse;
@@ -878,7 +971,6 @@ function drawPlayer() {
     ctx.globalAlpha = 1;
   }
 
-  // Player body.
   ctx.shadowBlur = 18;
   ctx.shadowColor = PLAYER.color;
   ctx.fillStyle = PLAYER.color;
@@ -895,11 +987,6 @@ function drawPlayer() {
 
   ctx.shadowBlur = 0;
 
-  ctx.strokeStyle = "#e2fff8";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Direction indicator.
   const eyeX = player.x + player.facingX * 5;
   const eyeY = player.y + player.facingY * 5;
 
@@ -934,10 +1021,12 @@ function render() {
   drawFloor();
   drawExit();
 
-  // Draw vision cones before solid objects.
   guards.forEach(drawVision);
 
   drawWalls();
+
+  // Draw footsteps below the player character.
+  drawFootsteps();
 
   guards.forEach(drawGuard);
   drawPlayer();
