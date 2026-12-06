@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 19: Animated Player Direction Trail.
+// Commit 20: Animated Exit Direction Compass.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -1515,6 +1515,58 @@ function drawPlayerTrail() {
   ctx.restore();
 }
 
+// Commit 20: Animated Exit Direction Compass.
+function drawExitCompass() {
+  if (!player || !levelConfig.exit) return;
+
+  const compassX = WIDTH - 43;
+  const compassY = HEIGHT - 43;
+
+  const dx = levelConfig.exit.x - player.x;
+  const dy = levelConfig.exit.y - player.y;
+  const angle = Math.atan2(dy, dx);
+
+  const pulse = (Math.sin(elapsed * 4) + 1) / 2;
+
+  ctx.save();
+
+  // Compass background.
+  ctx.fillStyle = "rgba(12, 29, 40, 0.88)";
+  ctx.strokeStyle = "rgba(83, 224, 199, 0.65)";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.arc(compassX, compassY, 25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Direction arrow points towards the exit.
+  ctx.translate(compassX, compassY);
+  ctx.rotate(angle);
+
+  ctx.shadowBlur = 10 + pulse * 8;
+  ctx.shadowColor = "#53e0c7";
+  ctx.fillStyle = "#53e0c7";
+
+  ctx.beginPath();
+  ctx.moveTo(15, 0);
+  ctx.lineTo(-7, -7);
+  ctx.lineTo(-3, 0);
+  ctx.lineTo(-7, 7);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+
+  // Compass label.
+  ctx.save();
+  ctx.fillStyle = "#a5fff0";
+  ctx.font = "bold 8px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("EXIT", compassX, compassY + 36);
+  ctx.restore();
+}
+
 function drawPlayer() {
   if (!player) return;
 
@@ -1596,6 +1648,9 @@ function render() {
 
   guards.forEach(drawGuard);
   drawPlayer();
+
+  // Commit 20: Draw exit direction compass.
+  drawExitCompass();
 
   ctx.fillStyle = "rgba(225, 239, 246, .58)";
   ctx.font = "bold 12px Arial";
