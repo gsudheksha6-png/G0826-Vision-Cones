@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 12: Animated Guard Spotlight Core.
+// Commit 13: Animated Guard Patrol Trail.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -142,7 +142,13 @@ function startLevel(number) {
   player = createPlayer(levelConfig.spawn);
   walls = levelConfig.walls.map(item => ({ ...item }));
   blockers = levelConfig.blockers.map(item => ({ ...item }));
-  guards = levelConfig.guards.map(item => ({ ...item }));
+
+  // Commit 13: Give every guard its own patrol trail.
+  guards = levelConfig.guards.map(item => ({
+    ...item,
+    trail: [],
+    trailTimer: 0
+  }));
 
   elapsed = 0;
   remainingTime = levelConfig.time;
@@ -597,6 +603,10 @@ function update(dt) {
   updateBlockers();
   movePlayer(dt);
   updateFootsteps(dt);
+
+  // Commit 13: Record the recent facing direction of every guard.
+  updateGuardTrails(dt);
+
   updateDetection(dt);
 
   const dx = player.x - levelConfig.exit.x;
@@ -609,6 +619,93 @@ function update(dt) {
   }
 
   updateHud();
+}
+
+// Commit 13: Store recent guard facing positions.
+function updateGuardTrails(dt) {
+  guards.forEach(guard => {
+    guard.trailTimer += dt;
+
+    // Add a trail point approximately every 45 milliseconds.
+    if (guard.trailTimer >= 0.045) {
+      guard.trailTimer = 0;
+
+      const angle = guardAngle(guard);
+      const trailLength = 31;
+
+      guard.trail.push({
+        x: guard.x + Math.cos(angle) * trailLength,
+        y: guard.y + Math.sin(angle) * trailLength,
+        life: 0.55,
+        maxLife: 0.55
+      });
+    }
+
+    guard.trail.forEach(point => {
+      point.life -= dt;
+    });
+
+    guard.trail = guard.trail.filter(point => point.life > 0);
+
+    // Keep the trail lightweight.
+    if (guard.trail.length > 18) {
+      guard.trail.shift();
+    }
+  });
+}
+
+// Commit 13: Draw the fading patrol trail.
+function drawGuardTrails(guard) {
+  if (!guard.trail || guard.trail.length < 2) return;
+
+  const isAlerted = pointInsideVisionCone(player, guard);
+
+  const trailColor = isAlerted
+    ? "255, 107, 117"
+    : "245, 190, 105";
+
+  ctx.save();
+
+  // Draw connected fading trail segments.
+  for (let i = 1; i < guard.trail.length; i++) {
+    const previous = guard.trail[i - 1];
+    const current = guard.trail[i];
+
+    const alpha = Math.min(
+      previous.life / previous.maxLife,
+      current.life / current.maxLife
+    );
+
+    ctx.globalAlpha = alpha * (isAlerted ? 0.65 : 0.45);
+    ctx.strokeStyle = `rgba(${trailColor}, 1)`;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+
+    ctx.beginPath();
+    ctx.moveTo(previous.x, previous.y);
+    ctx.lineTo(current.x, current.y);
+    ctx.stroke();
+  }
+
+  // Draw small glowing particles along the trail.
+  guard.trail.forEach((point, index) => {
+    const alpha = point.life / point.maxLife;
+
+    ctx.globalAlpha = alpha * 0.7;
+    ctx.fillStyle = isAlerted ? "#ff8992" : "#ffe0a6";
+
+    ctx.beginPath();
+    ctx.arc(
+      point.x,
+      point.y,
+      1.5 + alpha * 1.5,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  });
+
+  ctx.restore();
 }
 
 function updateHud() {
@@ -1243,6 +1340,9 @@ function render() {
   drawExit();
 
   guards.forEach(drawVision);
+
+  // Commit 13: Render patrol trails behind the guards.
+  guards.forEach(drawGuardTrails);
 
   drawWalls();
 
