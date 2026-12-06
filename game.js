@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 4: Guard Alert Animation.
+// Commit 5: Guard Patrol Direction Indicator.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -381,6 +381,78 @@ function guardAngle(guard) {
     Math.sin(elapsed * guard.speed + guard.phase) * guard.sweep;
 }
 
+// Commit 5: Calculate the guard's current patrol turning direction.
+function guardTurnDirection(guard) {
+  const patrolProgress = elapsed * guard.speed + guard.phase;
+  const angularVelocity =
+    Math.cos(patrolProgress) * guard.speed * guard.sweep;
+
+  if (Math.abs(angularVelocity) < 0.015) {
+    return 0;
+  }
+
+  return angularVelocity > 0 ? 1 : -1;
+}
+
+// Commit 5: Draw a small curved arrow showing patrol turning direction.
+function drawPatrolIndicator(guard, angle) {
+  const direction = guardTurnDirection(guard);
+
+  if (direction === 0) return;
+
+  const radius = 23;
+  const arcSize = 0.42;
+
+  const startAngle = angle - direction * arcSize;
+  const endAngle = angle + direction * arcSize;
+
+  ctx.save();
+
+  ctx.strokeStyle = "#ffe0a6";
+  ctx.fillStyle = "#ffe0a6";
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+
+  // Curved patrol direction line
+  ctx.beginPath();
+
+  ctx.arc(
+    guard.x,
+    guard.y,
+    radius,
+    startAngle,
+    endAngle,
+    direction < 0
+  );
+
+  ctx.stroke();
+
+  // Arrowhead at the end of the curved line
+  const arrowX = guard.x + Math.cos(endAngle) * radius;
+  const arrowY = guard.y + Math.sin(endAngle) * radius;
+
+  const tangentAngle = endAngle + direction * Math.PI / 2;
+  const arrowLength = 7;
+
+  ctx.beginPath();
+  ctx.moveTo(arrowX, arrowY);
+
+  ctx.lineTo(
+    arrowX - Math.cos(tangentAngle - 0.55) * arrowLength,
+    arrowY - Math.sin(tangentAngle - 0.55) * arrowLength
+  );
+
+  ctx.lineTo(
+    arrowX - Math.cos(tangentAngle + 0.55) * arrowLength,
+    arrowY - Math.sin(tangentAngle + 0.55) * arrowLength
+  );
+
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function pointInsideVisionCone(point, guard) {
   if (!point) return false;
 
@@ -640,7 +712,7 @@ function drawGuard(guard) {
   ctx.lineWidth = isAlerted ? 3 : 2;
   ctx.stroke();
 
-  // Guard direction
+  // Guard vision direction
   const angle = guardAngle(guard);
 
   ctx.strokeStyle = isAlerted ? "#5c1720" : "#49301f";
@@ -656,12 +728,15 @@ function drawGuard(guard) {
 
   ctx.stroke();
 
+  // Commit 5: Patrol turning direction indicator
+  drawPatrolIndicator(guard, angle);
+
   // Alert indicator
   if (isAlerted) {
     ctx.fillStyle = "#ff8b91";
     ctx.font = "bold 11px Arial";
     ctx.textAlign = "center";
-    ctx.fillText("!", guard.x, guard.y - 23);
+    ctx.fillText("!", guard.x, guard.y - 31);
   }
 
   ctx.restore();
@@ -705,7 +780,7 @@ function drawPlayer() {
 
   ctx.save();
 
-  // Commit 3: Detection warning ring.
+  // Detection warning ring
   if (detection > 0.02) {
     const pulse = 1 + Math.sin(elapsed * 9) * 0.08;
     const ringRadius = (PLAYER.radius + 8 + detection * 7) * pulse;
