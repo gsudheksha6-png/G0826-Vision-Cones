@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 16: Animated Guard Status Sparks.
+// Commit 17: Animated Guard Alert Badge Glow.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -143,8 +143,7 @@ function startLevel(number) {
   walls = levelConfig.walls.map(item => ({ ...item }));
   blockers = levelConfig.blockers.map(item => ({ ...item }));
 
-  // Commit 13: Patrol trails.
-  // Commit 16: Individual guard spark states.
+  // Commit 13 and 16: Guard trail and spark states.
   guards = levelConfig.guards.map(item => ({
     ...item,
     trail: [],
@@ -1113,6 +1112,61 @@ function drawGuardEyes(guard, isAlerted, angle) {
   ctx.restore();
 }
 
+// Commit 17: Animated Guard Alert Badge Glow.
+function drawGuardAlertBadge(guard) {
+  const pulse = (Math.sin(elapsed * 8 + guard.phase) + 1) / 2;
+  const badgeWidth = 58 + pulse * 4;
+  const badgeHeight = 20;
+  const badgeX = guard.x - badgeWidth / 2;
+  const badgeY = guard.y - 49 - pulse * 2;
+
+  ctx.save();
+
+  // Soft glowing badge background.
+  ctx.globalAlpha = 0.35 + pulse * 0.3;
+  ctx.fillStyle = "#ff5363";
+  ctx.shadowBlur = 12 + pulse * 12;
+  ctx.shadowColor = "#ff5363";
+
+  ctx.beginPath();
+  ctx.roundRect(
+    badgeX - 2,
+    badgeY - 2,
+    badgeWidth + 4,
+    badgeHeight + 4,
+    8
+  );
+  ctx.fill();
+
+  // Badge body.
+  ctx.globalAlpha = 0.85 + pulse * 0.15;
+  ctx.fillStyle = "#641f2b";
+  ctx.strokeStyle = "#ff8992";
+  ctx.lineWidth = 1.5;
+
+  ctx.beginPath();
+  ctx.roundRect(
+    badgeX,
+    badgeY,
+    badgeWidth,
+    badgeHeight,
+    7
+  );
+  ctx.fill();
+  ctx.stroke();
+
+  // Alert label.
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#fff1f2";
+  ctx.font = "bold 10px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("! ALERT", guard.x, badgeY + badgeHeight / 2);
+
+  ctx.restore();
+}
+
 function drawGuard(guard) {
   const isAlerted = pointInsideVisionCone(player, guard);
   const alertPulse = 1 + Math.sin(elapsed * 10) * 0.12;
@@ -1172,11 +1226,9 @@ function drawGuard(guard) {
   // Commit 5: Patrol direction indicator.
   drawPatrolIndicator(guard, angle);
 
+  // Commit 17: Show animated alert badge when detecting player.
   if (isAlerted) {
-    ctx.fillStyle = "#ff8b91";
-    ctx.font = "bold 11px Arial";
-    ctx.textAlign = "center";
-    ctx.fillText("!", guard.x, guard.y - 31);
+    drawGuardAlertBadge(guard);
   }
 
   ctx.restore();
