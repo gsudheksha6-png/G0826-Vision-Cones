@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 20: Animated Exit Direction Compass.
+// Commit 21: Animated Exit Proximity Pulse.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -1419,7 +1419,6 @@ function drawPlayerMovementAura() {
   ctx.save();
   ctx.translate(player.x, player.y);
 
-  // Soft cyan movement glow.
   const gradient = ctx.createRadialGradient(
     0, 0, PLAYER.radius,
     0, 0, radius + 13
@@ -1434,7 +1433,6 @@ function drawPlayerMovementAura() {
   ctx.arc(0, 0, radius + 13, 0, Math.PI * 2);
   ctx.fill();
 
-  // Rotating energy ring.
   ctx.rotate(rotation);
   ctx.strokeStyle = `rgba(83, 224, 199, ${0.4 + pulse * 0.4})`;
   ctx.lineWidth = 2;
@@ -1446,7 +1444,6 @@ function drawPlayerMovementAura() {
 
   ctx.setLineDash([]);
 
-  // Three glowing orbit particles.
   for (let i = 0; i < 3; i++) {
     const angle = (Math.PI * 2 / 3) * i;
     const particleX = Math.cos(angle) * radius;
@@ -1515,7 +1512,7 @@ function drawPlayerTrail() {
   ctx.restore();
 }
 
-// Commit 20: Animated Exit Direction Compass.
+// Commit 21: Animated Exit Proximity Pulse.
 function drawExitCompass() {
   if (!player || !levelConfig.exit) return;
 
@@ -1524,29 +1521,58 @@ function drawExitCompass() {
 
   const dx = levelConfig.exit.x - player.x;
   const dy = levelConfig.exit.y - player.y;
+  const distance = Math.hypot(dx, dy);
   const angle = Math.atan2(dy, dx);
 
-  const pulse = (Math.sin(elapsed * 4) + 1) / 2;
+  const proximity = Math.max(0, 1 - distance / 350);
+  const pulse = (Math.sin(elapsed * (4 + proximity * 5)) + 1) / 2;
+
+  const compassRadius = 25 + proximity * 2;
+  const glowStrength = 10 + pulse * 8 + proximity * 18;
 
   ctx.save();
 
-  // Compass background.
-  ctx.fillStyle = "rgba(12, 29, 40, 0.88)";
-  ctx.strokeStyle = "rgba(83, 224, 199, 0.65)";
-  ctx.lineWidth = 2;
+  // Compass background and proximity glow.
+  ctx.fillStyle = "rgba(12, 29, 40, 0.9)";
+  ctx.strokeStyle = `rgba(83, 224, 199, ${0.55 + proximity * 0.4})`;
+  ctx.lineWidth = 2 + proximity;
+
+  ctx.shadowBlur = glowStrength;
+  ctx.shadowColor = "#53e0c7";
 
   ctx.beginPath();
-  ctx.arc(compassX, compassY, 25, 0, Math.PI * 2);
+  ctx.arc(compassX, compassY, compassRadius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Direction arrow points towards the exit.
+  ctx.shadowBlur = 0;
+
+  // Extra proximity ring.
+  if (proximity > 0.35) {
+    const ringPulse = (Math.sin(elapsed * 7) + 1) / 2;
+
+    ctx.beginPath();
+    ctx.arc(
+      compassX,
+      compassY,
+      compassRadius + 5 + ringPulse * 5,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.strokeStyle = `rgba(83, 224, 199, ${0.2 + proximity * 0.45})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Direction arrow.
+  ctx.save();
   ctx.translate(compassX, compassY);
   ctx.rotate(angle);
 
-  ctx.shadowBlur = 10 + pulse * 8;
+  ctx.shadowBlur = glowStrength;
   ctx.shadowColor = "#53e0c7";
-  ctx.fillStyle = "#53e0c7";
+  ctx.fillStyle = `rgba(83, 224, 199, ${0.65 + pulse * 0.25 + proximity * 0.1})`;
 
   ctx.beginPath();
   ctx.moveTo(15, 0);
@@ -1558,12 +1584,14 @@ function drawExitCompass() {
 
   ctx.restore();
 
-  // Compass label.
+  // EXIT label.
   ctx.save();
   ctx.fillStyle = "#a5fff0";
   ctx.font = "bold 8px Arial";
   ctx.textAlign = "center";
   ctx.fillText("EXIT", compassX, compassY + 36);
+  ctx.restore();
+
   ctx.restore();
 }
 
@@ -1649,7 +1677,7 @@ function render() {
   guards.forEach(drawGuard);
   drawPlayer();
 
-  // Commit 20: Draw exit direction compass.
+  // Commit 21: Draw exit proximity compass.
   drawExitCompass();
 
   ctx.fillStyle = "rgba(225, 239, 246, .58)";
