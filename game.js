@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 14: Animated Guard Eye Glow.
+// Commit 15: Animated Guard Energy Aura.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -913,6 +913,92 @@ function drawVision(guard) {
   ctx.restore();
 }
 
+// Commit 15: Animated pulsing energy aura around each guard.
+function drawGuardAura(guard, isAlerted) {
+  const pulse = (Math.sin(elapsed * 3.5 + guard.phase) + 1) / 2;
+
+  const color = isAlerted
+    ? "255, 91, 101"
+    : "245, 190, 105";
+
+  const radius = 23 + pulse * 6;
+
+  ctx.save();
+
+  const gradient = ctx.createRadialGradient(
+    guard.x,
+    guard.y,
+    5,
+    guard.x,
+    guard.y,
+    radius + 12
+  );
+
+  gradient.addColorStop(
+    0,
+    `rgba(${color}, ${isAlerted ? 0.25 : 0.18})`
+  );
+
+  gradient.addColorStop(
+    0.65,
+    `rgba(${color}, ${isAlerted ? 0.12 : 0.08})`
+  );
+
+  gradient.addColorStop(1, `rgba(${color}, 0)`);
+
+  ctx.fillStyle = gradient;
+
+  ctx.beginPath();
+  ctx.arc(
+    guard.x,
+    guard.y,
+    radius + 12,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.strokeStyle = `rgba(${color}, ${0.35 + pulse * 0.4})`;
+  ctx.lineWidth = 1.5;
+
+  ctx.beginPath();
+  ctx.arc(
+    guard.x,
+    guard.y,
+    radius,
+    0,
+    Math.PI * 2
+  );
+  ctx.stroke();
+
+  // Three small orbiting energy particles.
+  for (let i = 0; i < 3; i++) {
+    const angle =
+      elapsed * 1.5 +
+      guard.phase +
+      i * (Math.PI * 2 / 3);
+
+    const particleX = guard.x + Math.cos(angle) * radius;
+    const particleY = guard.y + Math.sin(angle) * radius;
+
+    ctx.fillStyle = isAlerted ? "#ff9ba2" : "#ffe0a6";
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = ctx.fillStyle;
+
+    ctx.beginPath();
+    ctx.arc(
+      particleX,
+      particleY,
+      2,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 // Commit 11: Animated detection pulse rings around guards.
 function drawGuardDetectionPulse(guard, isAlerted) {
   const pulseSpeed = 1.4;
@@ -1075,6 +1161,9 @@ function drawGuard(guard) {
     : "#f0a45c";
 
   ctx.save();
+
+  // Commit 15: Draw energy aura behind the guard.
+  drawGuardAura(guard, isAlerted);
 
   // Commit 11: Draw animated detection pulse behind the guard.
   drawGuardDetectionPulse(guard, isAlerted);
