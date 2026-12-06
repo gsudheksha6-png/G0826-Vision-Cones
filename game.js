@@ -3,7 +3,7 @@
 
 // G0826: Vision Cones
 // Two-level stealth game with keyboard and mobile touch controls.
-// Commit 13: Animated Guard Patrol Trail.
+// Commit 14: Animated Guard Eye Glow.
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -626,7 +626,6 @@ function updateGuardTrails(dt) {
   guards.forEach(guard => {
     guard.trailTimer += dt;
 
-    // Add a trail point approximately every 45 milliseconds.
     if (guard.trailTimer >= 0.045) {
       guard.trailTimer = 0;
 
@@ -647,7 +646,6 @@ function updateGuardTrails(dt) {
 
     guard.trail = guard.trail.filter(point => point.life > 0);
 
-    // Keep the trail lightweight.
     if (guard.trail.length > 18) {
       guard.trail.shift();
     }
@@ -666,7 +664,6 @@ function drawGuardTrails(guard) {
 
   ctx.save();
 
-  // Draw connected fading trail segments.
   for (let i = 1; i < guard.trail.length; i++) {
     const previous = guard.trail[i - 1];
     const current = guard.trail[i];
@@ -687,8 +684,7 @@ function drawGuardTrails(guard) {
     ctx.stroke();
   }
 
-  // Draw small glowing particles along the trail.
-  guard.trail.forEach((point, index) => {
+  guard.trail.forEach(point => {
     const alpha = point.life / point.maxLife;
 
     ctx.globalAlpha = alpha * 0.7;
@@ -1009,7 +1005,6 @@ function drawGuardSpotlight(guard, isAlerted, angle) {
   );
   ctx.fill();
 
-  // Small illuminated point at the front of the guard.
   ctx.globalAlpha = isAlerted ? 0.85 : 0.55;
   ctx.fillStyle = isAlerted ? "#ff9ba2" : "#ffe0a6";
   ctx.shadowBlur = 10 + pulse * 5;
@@ -1018,6 +1013,54 @@ function drawGuardSpotlight(guard, isAlerted, angle) {
   ctx.beginPath();
   ctx.arc(lightX, lightY, 2 + pulse, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.restore();
+}
+
+// Commit 14: Animated glowing guard eyes.
+function drawGuardEyes(guard, isAlerted, angle) {
+  const pulse = (Math.sin(elapsed * 6 + guard.phase) + 1) / 2;
+
+  const eyeColor = isAlerted ? "#fff0f0" : "#fff0c2";
+  const glowColor = isAlerted ? "#ff5363" : "#ffd27d";
+
+  const forwardX = Math.cos(angle);
+  const forwardY = Math.sin(angle);
+
+  const sideX = -forwardY;
+  const sideY = forwardX;
+
+  const eyeForward = 7;
+  const eyeSpacing = 3.5;
+
+  ctx.save();
+
+  ctx.fillStyle = eyeColor;
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 8 + pulse * 8;
+  ctx.globalAlpha = 0.8 + pulse * 0.2;
+
+  for (const side of [-1, 1]) {
+    const eyeX =
+      guard.x +
+      forwardX * eyeForward +
+      sideX * eyeSpacing * side;
+
+    const eyeY =
+      guard.y +
+      forwardY * eyeForward +
+      sideY * eyeSpacing * side;
+
+    ctx.beginPath();
+    ctx.arc(
+      eyeX,
+      eyeY,
+      2.1 + pulse * 0.35,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
 
   ctx.restore();
 }
@@ -1059,6 +1102,7 @@ function drawGuard(guard) {
   ctx.lineWidth = isAlerted ? 3 : 2;
   ctx.stroke();
 
+  // Guard facing direction.
   ctx.strokeStyle = isAlerted ? "#5c1720" : "#49301f";
   ctx.lineWidth = 3;
 
@@ -1072,6 +1116,10 @@ function drawGuard(guard) {
 
   ctx.stroke();
 
+  // Commit 14: Draw animated glowing eyes.
+  drawGuardEyes(guard, isAlerted, angle);
+
+  // Commit 5: Patrol direction indicator.
   drawPatrolIndicator(guard, angle);
 
   if (isAlerted) {
@@ -1126,7 +1174,6 @@ function drawExit() {
 
   ctx.translate(exit.x, exit.y);
 
-  // Soft expanding outer beacon ring.
   ctx.beginPath();
   ctx.arc(
     0,
@@ -1141,7 +1188,6 @@ function drawExit() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Main glowing exit circle.
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 22 + pulse * 10;
   ctx.shadowColor = "#8bf0a8";
@@ -1160,7 +1206,6 @@ function drawExit() {
   ctx.arc(0, 0, exit.radius * scale, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Rotating dashed beacon ring.
   ctx.save();
   ctx.rotate(rotation);
 
@@ -1180,7 +1225,6 @@ function drawExit() {
 
   ctx.setLineDash([]);
 
-  // Moving beacon light.
   const lightX = Math.cos(rotation) * beaconRadius;
   const lightY = Math.sin(rotation) * beaconRadius;
 
@@ -1194,7 +1238,6 @@ function drawExit() {
 
   ctx.restore();
 
-  // Exit label.
   ctx.fillStyle = "#9cf0a9";
   ctx.font = "bold 11px Arial";
   ctx.textAlign = "center";
